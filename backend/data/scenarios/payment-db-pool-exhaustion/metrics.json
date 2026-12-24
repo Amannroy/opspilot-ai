@@ -1,0 +1,33 @@
+{
+  "data_source": "simulated",
+  "scenario_id": "payment-db-pool-exhaustion",
+  "service": "payment-service",
+  "api_health": {
+    "endpoint": "/api/v1/payments",
+    "status": "degraded",
+    "http_status": 503,
+    "latency_ms": 30010,
+    "error_rate_percent": 41.7
+  },
+  "database": {
+    "name": "orders-db",
+    "status": "degraded",
+    "server_active_connections": 64,
+    "server_max_connections": 200,
+    "idle_in_transaction": 19,
+    "longest_transaction_seconds": 468,
+    "app_pool_size": 20,
+    "app_pool_in_use": 20,
+    "app_pool_waiting": 47,
+    "avg_query_ms": 14,
+    "slow_queries_last_15m": 0
+  },
+  "system": {
+    "timestamps": ["13:40", "13:45", "13:50", "13:55", "14:00", "14:05", "14:10"],
+    "cpu_percent": [31, 33, 32, 34, 33, 28, 26],
+    "memory_percent": [52, 54, 55, 57, 58, 58, 59],
+    "p95_latency_ms": [180, 190, 210, 260, 1400, 30010, 30010],
+    "error_rate_percent": [0.3, 0.3, 0.4, 0.4, 2.1, 38.5, 41.7],
+    "requests_per_minute": [820, 815, 840, 860, 845, 790, 760]
+  }
+}

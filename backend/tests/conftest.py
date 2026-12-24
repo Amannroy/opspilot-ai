@@ -1,0 +1,56 @@
+"""Shared pytest fixtures.
+
+Database tests run against a SEPARATE database named "<your db>_test" on the same local
+Postgres server, so running tests never touches development data. It is created
+automatically if missing, and all tables are rebuilt at the start of each test run.
+"""
+
+from collections.abc import Iterator
+
+import pytest
+from sqlalchemy import Engine, create_engine, make_url, text
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.core.config import get_settings
+from app.db.base import Base
+from app.db.init_db import create_tables
+
+
+@pytest.fixture(scope="session")
+def test_db_url() -> str:
+    database_url = get_settings().database_url
+    if not database_url:
+        pytest.fail("DATABASE_URL is not set: copy .env.example to .env and start `docker compose up -d`.")
+    url = make_url(database_url)
+    test_url = url.set(database=f"{url.database}_test")
+
+    # Connect to the default "postgres" maintenance database to create the test database.
+    admin = create_engine(url.set(database="postgres"), isolation_level="AUTOCOMMIT")
+    with admin.connect() as conn:
+        exists = conn.execute(
+            text("SELECT 1 FROM pg_database WHERE datname = :name"), {"name": test_url.database}
+        ).scalar()
+        if not exists:
+            conn.execute(text(f'CREATE DATABASE "{test_url.database}"'))
+    admin.dispose()
+    return test_url.render_as_string(hide_password=False)
+
+
+@pytest.fixture(scope="session")
+def engine(test_db_url: str) -> Iterator[Engine]:
+    engine = create_engine(test_db_url, pool_pre_ping=True)
+    Base.metadata.drop_all(engine)  # start every test run from a clean schema
+    create_tables(engine)
+    yield engine
+    engine.dispose()
+
+
+@pytest.fixture
+def db(engine: Engine) -> Iterator[Session]:
+    """A fresh session per test; all rows are wiped afterwards so tests stay independent."""
+    session = sessionmaker(bind=engine, expire_on_commit=False)()
+    yield session
+    session.rollback()
+    session.close()
+    with engine.begin() as conn:
+        conn.execute(text("TRUNCATE tickets, investigations, users CASCADE"))

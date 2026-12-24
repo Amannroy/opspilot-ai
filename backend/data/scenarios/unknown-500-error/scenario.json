@@ -1,0 +1,9 @@
+{
+  "id": "unknown-500-error",
+  "title": "Intermittent 500 errors on order details page",
+  "service": "order-service",
+  "affected_services": ["order-service", "api-gateway"],
+  "description": "Some customers occasionally see 'Something went wrong' when opening an order details page. It is not reproducible on demand and seems to affect roughly 2% of requests. We are not sure when it started.",
+  "started_at": "2026-12-21T11:00:00Z",
+  "data_source": "simulated"
+}

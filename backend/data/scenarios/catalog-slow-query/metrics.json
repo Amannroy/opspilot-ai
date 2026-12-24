@@ -1,0 +1,47 @@
+{
+  "data_source": "simulated",
+  "scenario_id": "catalog-slow-query",
+  "service": "catalog-service",
+  "api_health": {
+    "endpoint": "/api/v1/products",
+    "status": "degraded",
+    "http_status": 200,
+    "latency_ms": 6230,
+    "error_rate_percent": 0.4
+  },
+  "database": {
+    "name": "catalog-db",
+    "status": "degraded",
+    "server_active_connections": 118,
+    "server_max_connections": 200,
+    "idle_in_transaction": 1,
+    "longest_transaction_seconds": 8,
+    "app_pool_size": 30,
+    "app_pool_in_use": 27,
+    "app_pool_waiting": 3,
+    "avg_query_ms": 3870,
+    "slow_queries_last_15m": 412,
+    "top_slow_queries": [
+      {
+        "statement": "SELECT * FROM products WHERE primary_category_id = $1 AND is_active = true ORDER BY popularity_score DESC LIMIT 48",
+        "avg_ms": 6150,
+        "calls_last_15m": 3311,
+        "plan": "Seq Scan on products"
+      },
+      {
+        "statement": "SELECT * FROM products WHERE primary_category_id = ANY($1) AND name ILIKE $2 ORDER BY popularity_score DESC LIMIT 48",
+        "avg_ms": 7020,
+        "calls_last_15m": 1480,
+        "plan": "Seq Scan on products"
+      }
+    ]
+  },
+  "system": {
+    "timestamps": ["07:00", "07:10", "07:20", "07:30", "07:40"],
+    "cpu_percent": [35, 41, 58, 76, 81],
+    "memory_percent": [61, 62, 62, 63, 63],
+    "p95_latency_ms": [420, 1900, 4300, 6800, 7400],
+    "error_rate_percent": [0.1, 0.2, 0.3, 0.4, 0.4],
+    "requests_per_minute": [900, 1450, 2100, 2650, 2700]
+  }
+}

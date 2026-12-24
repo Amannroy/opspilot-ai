@@ -1,0 +1,9 @@
+{
+  "id": "auth-jwt-key-mismatch",
+  "title": "Users logged out and getting 401 Unauthorized after login",
+  "service": "auth-service",
+  "affected_services": ["auth-service", "api-gateway", "storefront-web"],
+  "description": "From around 09:20 UTC, customers can log in successfully but every following request (cart, orders, account) returns 401 Unauthorized and they are bounced back to the login page. Customers who logged in before 09:15 seem unaffected. Support tickets are rising quickly.",
+  "started_at": "2026-12-19T09:20:00Z",
+  "data_source": "simulated"
+}

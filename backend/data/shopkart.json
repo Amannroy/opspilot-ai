@@ -1,0 +1,49 @@
+{
+  "company": "ShopKart",
+  "notice": "ShopKart is a FICTIONAL e-commerce company created for the OpsPilot AI demo. All services, people, logs, metrics and runbooks are synthetic. No real company data is used.",
+  "description": "Mid-sized online store selling electronics, fashion and home goods. Microservice architecture running in containers behind an API gateway.",
+  "services": [
+    {
+      "id": "storefront-web",
+      "description": "Customer-facing website and mobile web app.",
+      "depends_on": ["api-gateway"]
+    },
+    {
+      "id": "api-gateway",
+      "description": "Single entry point for all API traffic. Routes requests, validates JWT access tokens using the auth-service JWKS.",
+      "depends_on": ["auth-service", "payment-service", "catalog-service", "order-service"]
+    },
+    {
+      "id": "auth-service",
+      "description": "User login and token issuing. Signs JWT access tokens and publishes public keys at /.well-known/jwks.json.",
+      "depends_on": ["users-db"]
+    },
+    {
+      "id": "payment-service",
+      "description": "Checkout payments, refunds and payment reconciliation jobs.",
+      "depends_on": ["orders-db", "payment-provider-sandbox"]
+    },
+    {
+      "id": "catalog-service",
+      "description": "Product listing, search and product detail API.",
+      "depends_on": ["catalog-db"]
+    },
+    {
+      "id": "order-service",
+      "description": "Order creation, order history and order status.",
+      "depends_on": ["orders-db"]
+    }
+  ],
+  "databases": [
+    {"id": "orders-db", "engine": "PostgreSQL", "used_by": ["payment-service", "order-service"]},
+    {"id": "users-db", "engine": "PostgreSQL", "used_by": ["auth-service"]},
+    {"id": "catalog-db", "engine": "PostgreSQL", "used_by": ["catalog-service"]}
+  ],
+  "on_call_teams": [
+    {"team": "Payments", "owns": ["payment-service"]},
+    {"team": "Identity", "owns": ["auth-service", "api-gateway"]},
+    {"team": "Catalog", "owns": ["catalog-service", "catalog-db"]},
+    {"team": "Orders", "owns": ["order-service"]},
+    {"team": "Platform", "owns": ["orders-db", "users-db"]}
+  ]
+}

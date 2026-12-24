@@ -5,7 +5,9 @@ description = "OpsPilot AI backend: FastAPI + LangGraph incident investigation a
 requires-python = ">=3.13"
 dependencies = [
     "fastapi>=0.168.4",
+    "psycopg[binary]>=3.3.11",
     "pydantic-settings>=2.16.4",
+    "sqlalchemy>=2.1.10",
     "uvicorn[standard]>=0.58.0",
 ]
 

@@ -1,0 +1,11 @@
+{
+  "notice": "EVALUATION GROUND TRUTH ONLY. Never send this file to any AI agent; it is used to score agent output in tests.",
+  "scenario_id": "payment-db-pool-exhaustion",
+  "expected_outcome": "diagnosis",
+  "expected_severity": "critical",
+  "likely_cause": "Database connection leak introduced in payment-service v2.14.0: RefundReconciliationJob holds pooled connections for minutes (idle in transaction), exhausting the 20-connection app pool so payment requests time out after 30s.",
+  "likely_cause_keywords": ["connection pool", "exhaust", "RefundReconciliationJob", "v2.14.0"],
+  "key_evidence_markers": ["QueuePool limit of size 20", "checked out for", "idle_in_transaction"],
+  "relevant_runbooks": ["RB-001"],
+  "relevant_tools": ["check_database_status", "get_recent_errors", "check_api_health"]
+}
