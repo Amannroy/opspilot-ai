@@ -8,12 +8,16 @@ automatically if missing, and all tables are rebuilt at the start of each test r
 from collections.abc import Iterator
 
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import Engine, create_engine, make_url, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import get_settings
+from app.core.rate_limit import limiter
 from app.db.base import Base
 from app.db.init_db import create_tables
+from app.db.session import get_db
+from app.main import app
 
 
 @pytest.fixture(scope="session")
@@ -54,3 +58,24 @@ def db(engine: Engine) -> Iterator[Session]:
     session.close()
     with engine.begin() as conn:
         conn.execute(text("TRUNCATE tickets, investigations, users CASCADE"))
+
+
+@pytest.fixture
+def client(engine: Engine, db: Session) -> Iterator[TestClient]:
+    """An HTTP test client whose requests use the test database. Each test gets fresh cookies."""
+    factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+
+    def override_get_db() -> Iterator[Session]:
+        session = factory()
+        try:
+            yield session
+        finally:
+            session.close()
+
+    app.dependency_overrides[get_db] = override_get_db
+    limiter.reset()
+    with TestClient(app) as test_client:
+        yield test_client
+    app.dependency_overrides.clear()
+    limiter.reset()
+
