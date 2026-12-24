@@ -1,0 +1,20 @@
+2026-12-19T03:30:00.017Z INFO  api-gateway   jwks: refreshed JWKS from auth-service keys=[shopkart-2026-11-a] next_refresh_in=24h
+2026-12-19T09:14:58.402Z INFO  auth-service  keys: scheduled signing key rotation started (automation=key-rotator)
+2026-12-19T09:15:00.881Z INFO  auth-service  keys: new active signing key kid=shopkart-2026-12-b alg=RS256; previous kid=shopkart-2026-11-a retired from signing
+2026-12-19T09:15:01.004Z INFO  auth-service  jwks: /.well-known/jwks.json now publishes keys=[shopkart-2026-11-a, shopkart-2026-12-b]
+2026-12-19T09:15:30.229Z INFO  auth-service  [trace=1c0e77aa] POST /api/v1/auth/login 200 user=cust_48213 token_kid=shopkart-2026-12-b
+2026-12-19T09:15:31.118Z WARN  api-gateway   [trace=1c0e77aa] JWT validation failed: kid 'shopkart-2026-12-b' not found in cached JWKS (cache_age=5h45m, cached_kids=[shopkart-2026-11-a]) route=GET /api/v1/cart
+2026-12-19T09:15:31.120Z INFO  api-gateway   [trace=1c0e77aa] GET /api/v1/cart 401 Unauthorized reason=invalid_token
+2026-12-19T09:16:02.560Z INFO  api-gateway   [trace=4d2b9e10] GET /api/v1/orders 200 token_kid=shopkart-2026-11-a (token issued before rotation)
+2026-12-19T09:18:44.701Z INFO  auth-service  [trace=8f61a3c2] POST /api/v1/auth/login 200 user=cust_10377 token_kid=shopkart-2026-12-b
+2026-12-19T09:18:45.390Z WARN  api-gateway   [trace=8f61a3c2] JWT validation failed: kid 'shopkart-2026-12-b' not found in cached JWKS (cache_age=5h48m, cached_kids=[shopkart-2026-11-a]) route=GET /api/v1/account
+2026-12-19T09:18:45.392Z INFO  api-gateway   [trace=8f61a3c2] GET /api/v1/account 401 Unauthorized reason=invalid_token
+2026-12-19T09:20:00.003Z WARN  api-gateway   auth: 401 rate on authenticated routes 18.4% (baseline 0.6%)
+2026-12-19T09:21:12.845Z ERROR storefront-web session: forced logout after 401 for 214 sessions in last 5m
+2026-12-19T09:22:37.119Z INFO  auth-service  [trace=b7704e5d] POST /api/v1/auth/login 200 user=cust_77120 token_kid=shopkart-2026-12-b
+2026-12-19T09:22:37.802Z WARN  api-gateway   [trace=b7704e5d] JWT validation failed: kid 'shopkart-2026-12-b' not found in cached JWKS (cache_age=5h52m, cached_kids=[shopkart-2026-11-a]) route=POST /api/v1/cart/items
+2026-12-19T09:22:37.804Z INFO  api-gateway   [trace=b7704e5d] POST /api/v1/cart/items 401 Unauthorized reason=invalid_token
+2026-12-19T09:23:00.010Z INFO  users-db      stats: active_connections=22 max_connections=200 avg_query_ms=3
+2026-12-19T09:24:05.660Z INFO  auth-service  health: /health/ready OK db=ok signing_key=shopkart-2026-12-b
+2026-12-19T09:25:00.002Z WARN  api-gateway   auth: 401 rate on authenticated routes 31.9% (baseline 0.6%)
+2026-12-19T09:25:41.230Z WARN  api-gateway   jwks: unknown kid seen 1,284 times in last 10m; on-demand JWKS refresh is disabled (config jwks.refresh_on_unknown_kid=false)

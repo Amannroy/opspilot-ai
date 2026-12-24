@@ -1,0 +1,33 @@
+{
+  "data_source": "simulated",
+  "scenario_id": "unknown-500-error",
+  "service": "order-service",
+  "api_health": {
+    "endpoint": "/api/v1/orders/{id}",
+    "status": "healthy",
+    "http_status": 200,
+    "latency_ms": 98,
+    "error_rate_percent": 2.1
+  },
+  "database": {
+    "name": "orders-db",
+    "status": "healthy",
+    "server_active_connections": 41,
+    "server_max_connections": 200,
+    "idle_in_transaction": 0,
+    "longest_transaction_seconds": 2,
+    "app_pool_size": 20,
+    "app_pool_in_use": 6,
+    "app_pool_waiting": 0,
+    "avg_query_ms": 9,
+    "slow_queries_last_15m": 0
+  },
+  "system": {
+    "timestamps": ["10:45", "10:50", "10:55", "11:00", "11:05", "11:10", "11:15"],
+    "cpu_percent": [28, 27, 29, 30, 29, 31, 30],
+    "memory_percent": [55, 55, 56, 56, 56, 57, 57],
+    "p95_latency_ms": [210, 205, 220, 225, 218, 231, 230],
+    "error_rate_percent": [1.8, 2.0, 1.9, 2.2, 2.0, 2.3, 2.1],
+    "requests_per_minute": [400, 395, 410, 415, 405, 412, 410]
+  }
+}

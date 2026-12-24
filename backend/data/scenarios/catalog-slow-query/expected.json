@@ -1,0 +1,11 @@
+{
+  "notice": "EVALUATION GROUND TRUTH ONLY. Never send this file to any AI agent; it is used to score agent output in tests.",
+  "scenario_id": "catalog-slow-query",
+  "expected_outcome": "diagnosis",
+  "expected_severity": "medium",
+  "likely_cause": "Migration 0047 (release v5.3.0) dropped idx_products_category_popularity and created no replacement index on primary_category_id, so category and search queries do full sequential scans of ~2.1M products, driving catalog-db CPU to 94% and p95 latency to ~7s.",
+  "likely_cause_keywords": ["index", "migration", "0047", "Seq Scan", "primary_category_id"],
+  "key_evidence_markers": ["dropped index idx_products_category_popularity", "new indexes created: none", "Seq Scan on products"],
+  "relevant_runbooks": ["RB-003"],
+  "relevant_tools": ["check_database_status", "get_system_metrics", "check_api_health"]
+}

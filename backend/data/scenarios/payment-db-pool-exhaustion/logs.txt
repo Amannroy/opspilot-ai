@@ -1,0 +1,25 @@
+2026-12-18T13:40:02.114Z INFO  payment-service deploy: version v2.14.0 rolled out to 3/3 instances (change: "refund reconciliation job moved to request thread pool")
+2026-12-18T13:40:05.903Z INFO  payment-service db: connection pool initialised size=20 max_overflow=0 timeout=30s target=orders-db
+2026-12-18T13:45:00.010Z INFO  payment-service job: RefundReconciliationJob started batch_size=500
+2026-12-18T13:52:13.441Z WARN  payment-service db: connection checked out for 412s by RefundReconciliationJob (threshold 60s) conn_id=pool-7
+2026-12-18T13:55:00.012Z INFO  payment-service job: RefundReconciliationJob started batch_size=500
+2026-12-18T13:58:47.220Z WARN  payment-service db: connection checked out for 380s by RefundReconciliationJob (threshold 60s) conn_id=pool-12
+2026-12-18T14:01:09.338Z WARN  payment-service db: pool usage high in_use=18/20 waiting=0
+2026-12-18T14:03:41.775Z WARN  payment-service db: pool usage high in_use=20/20 waiting=6
+2026-12-18T14:05:12.004Z ERROR payment-service [trace=a91f2c07] POST /api/v1/payments failed: TimeoutError: QueuePool limit of size 20 overflow 0 reached, connection timed out, timeout 30.00
+2026-12-18T14:05:12.010Z ERROR api-gateway   [trace=a91f2c07] upstream payment-service responded 503 after 30012ms route=POST /api/v1/payments
+2026-12-18T14:05:19.551Z ERROR payment-service [trace=c3d8e611] POST /api/v1/payments failed: TimeoutError: QueuePool limit of size 20 overflow 0 reached, connection timed out, timeout 30.00
+2026-12-18T14:05:19.560Z ERROR api-gateway   [trace=c3d8e611] upstream payment-service responded 503 after 30008ms route=POST /api/v1/payments
+2026-12-18T14:05:31.208Z WARN  payment-service db: pool usage high in_use=20/20 waiting=23
+2026-12-18T14:06:02.890Z ERROR payment-service [trace=0be47d9a] POST /api/v1/payments/refund failed: TimeoutError: QueuePool limit of size 20 overflow 0 reached, connection timed out, timeout 30.00
+2026-12-18T14:06:40.117Z INFO  payment-service health: /health liveness OK (process up)
+2026-12-18T14:06:40.119Z WARN  payment-service health: /health/ready FAILED reason="db pool exhausted" in_use=20/20 waiting=31
+2026-12-18T14:07:15.402Z ERROR payment-service [trace=7e21b0f4] POST /api/v1/payments failed: TimeoutError: QueuePool limit of size 20 overflow 0 reached, connection timed out, timeout 30.00
+2026-12-18T14:07:15.409Z ERROR api-gateway   [trace=7e21b0f4] upstream payment-service responded 503 after 30010ms route=POST /api/v1/payments
+2026-12-18T14:08:00.001Z INFO  orders-db     stats: active_connections=64 max_connections=200 idle_in_transaction=19 longest_transaction=7m48s client=payment-service
+2026-12-18T14:08:22.645Z WARN  payment-service db: pool usage high in_use=20/20 waiting=47
+2026-12-18T14:09:03.330Z ERROR payment-service [trace=55aa9c31] POST /api/v1/payments failed: TimeoutError: QueuePool limit of size 20 overflow 0 reached, connection timed out, timeout 30.00
+2026-12-18T14:09:03.336Z ERROR api-gateway   [trace=55aa9c31] upstream payment-service responded 503 after 30005ms route=POST /api/v1/payments
+2026-12-18T14:10:00.004Z INFO  order-service GET /api/v1/orders/history 200 in 84ms (orders-db reachable)
+2026-12-18T14:10:44.912Z WARN  payment-service db: connection checked out for 905s by RefundReconciliationJob (threshold 60s) conn_id=pool-3
+2026-12-18T14:11:30.517Z ERROR storefront-web checkout: payment step failed for 312 sessions in last 5m (HTTP 503 from /api/v1/payments)

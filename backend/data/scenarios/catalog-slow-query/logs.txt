@@ -1,0 +1,16 @@
+2026-12-20T01:10:04.551Z INFO  catalog-service migrate: applying 0047_refactor_product_categories (release v5.3.0)
+2026-12-20T01:10:09.873Z INFO  catalog-service migrate: 0047 dropped index idx_products_category_popularity (replaced column category_id -> primary_category_id)
+2026-12-20T01:10:10.002Z INFO  catalog-service migrate: 0047 complete; new indexes created: none
+2026-12-20T01:12:30.440Z INFO  catalog-service deploy: version v5.3.0 rolled out to 4/4 instances
+2026-12-20T07:31:18.229Z WARN  catalog-service [trace=e02c4a19] GET /api/v1/products?category=footwear&sort=popular 200 in 6842ms (threshold 1000ms)
+2026-12-20T07:31:18.230Z WARN  catalog-db      slow query duration=6611ms statement="SELECT * FROM products WHERE primary_category_id = $1 AND is_active = true ORDER BY popularity_score DESC LIMIT 48" rows_examined=2140377
+2026-12-20T07:32:05.917Z WARN  catalog-service [trace=91b7d3e0] GET /api/v1/products?category=laptops&sort=popular 200 in 5930ms (threshold 1000ms)
+2026-12-20T07:32:05.918Z WARN  catalog-db      slow query duration=5702ms statement="SELECT * FROM products WHERE primary_category_id = $1 AND is_active = true ORDER BY popularity_score DESC LIMIT 48" rows_examined=2140377
+2026-12-20T07:33:40.104Z WARN  catalog-service [trace=3aa61f58] GET /api/v1/products/search?q=running+shoes 200 in 7415ms (threshold 1000ms)
+2026-12-20T07:33:40.105Z WARN  catalog-db      slow query duration=7198ms statement="SELECT * FROM products WHERE primary_category_id = ANY($1) AND name ILIKE $2 ORDER BY popularity_score DESC LIMIT 48" rows_examined=2140377
+2026-12-20T07:35:00.006Z INFO  catalog-db      explain: plan for top slow query -> "Seq Scan on products (cost=0.00..412883.10 rows=2140377) Filter: (primary_category_id = $1 AND is_active)" ; "Sort Method: top-N heapsort"
+2026-12-20T07:36:12.660Z WARN  catalog-db      stats: cpu=94% active_connections=118 max_connections=200 avg_query_ms=3870 slow_queries_last_15m=412
+2026-12-20T07:37:21.007Z INFO  catalog-service [trace=c71e0d23] GET /api/v1/products/sku-55102 200 in 41ms (lookup by primary key)
+2026-12-20T07:38:44.380Z WARN  catalog-service [trace=0f9de6b2] GET /api/v1/products?category=home-decor&sort=popular 200 in 6120ms (threshold 1000ms)
+2026-12-20T07:40:00.003Z WARN  storefront-web performance: category page LCP p75=7.9s (target 2.5s) conversion down 23% vs last week
+2026-12-20T07:41:15.552Z INFO  catalog-service health: /health/ready OK db=ok (latency 4.1s, above warning threshold)

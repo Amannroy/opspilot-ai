@@ -1,0 +1,8 @@
+2026-12-21T11:02:14.330Z ERROR api-gateway   [trace=5b10e9c2] upstream order-service responded 500 after 212ms route=GET /api/v1/orders/{id}
+2026-12-21T11:02:15.881Z INFO  api-gateway   [trace=9e44f0a1] GET /api/v1/orders/{id} 200 in 96ms
+2026-12-21T11:04:51.007Z INFO  api-gateway   [trace=20dd71b8] GET /api/v1/orders/{id} 200 in 88ms
+2026-12-21T11:07:39.462Z ERROR api-gateway   [trace=e8a3c5d0] upstream order-service responded 500 after 187ms route=GET /api/v1/orders/{id}
+2026-12-21T11:09:00.000Z WARN  log-shipper   order-service log stream delayed: last batch received 2026-12-21T09:41:00Z (agent restarting)
+2026-12-21T11:11:26.115Z ERROR api-gateway   [trace=0c7f12ab] upstream order-service responded 500 after 240ms route=GET /api/v1/orders/{id}
+2026-12-21T11:12:03.540Z INFO  api-gateway   [trace=7a6b9d3e] GET /api/v1/orders/{id} 200 in 102ms
+2026-12-21T11:15:00.002Z INFO  api-gateway   stats: GET /api/v1/orders/{id} error_rate=2.1% p95=230ms rpm=410

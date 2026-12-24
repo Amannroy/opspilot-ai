@@ -1,0 +1,9 @@
+{
+  "id": "payment-db-pool-exhaustion",
+  "title": "Checkout payments failing with 503 errors",
+  "service": "payment-service",
+  "affected_services": ["payment-service", "api-gateway", "storefront-web"],
+  "description": "Since about 14:05 UTC customers cannot complete checkout. The payment step spins for ~30 seconds and then shows 'Payment could not be processed'. Error rate on POST /api/v1/payments jumped from under 0.5% to over 40%. A payment-service release (v2.14.0) went out at 13:40 UTC.",
+  "started_at": "2026-12-18T14:05:00Z",
+  "data_source": "simulated"
+}

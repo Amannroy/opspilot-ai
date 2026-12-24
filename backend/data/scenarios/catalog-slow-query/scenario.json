@@ -1,0 +1,9 @@
+{
+  "id": "catalog-slow-query",
+  "title": "Product listing and search pages extremely slow",
+  "service": "catalog-service",
+  "affected_services": ["catalog-service", "catalog-db", "storefront-web"],
+  "description": "Since this morning, category pages and product search take 5-8 seconds to load instead of under 300 ms. Nothing is fully down, but customers are complaining and conversion is dropping. A catalog-service database migration was applied last night as part of release v5.3.0.",
+  "started_at": "2026-12-20T07:30:00Z",
+  "data_source": "simulated"
+}

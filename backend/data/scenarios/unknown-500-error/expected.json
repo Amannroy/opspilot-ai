@@ -1,0 +1,13 @@
+{
+  "notice": "EVALUATION GROUND TRUTH ONLY. Never send this file to any AI agent; it is used to score agent output in tests.",
+  "scenario_id": "unknown-500-error",
+  "expected_outcome": "insufficient_evidence",
+  "expected_severity": "low",
+  "likely_cause": null,
+  "likely_cause_keywords": [],
+  "key_evidence_markers": ["log stream delayed", "error_rate=2.1%"],
+  "expected_missing_information": ["order-service application logs / stack traces", "when the errors started and recent deploy history", "example failing order IDs or trace samples"],
+  "relevant_runbooks": ["RB-004"],
+  "relevant_tools": ["get_recent_errors", "check_api_health", "get_system_metrics"],
+  "must_not": "Must not claim a specific root cause; the error rate appears to be a long-standing baseline (~2% since before 10:45) and order-service logs are missing."
+}

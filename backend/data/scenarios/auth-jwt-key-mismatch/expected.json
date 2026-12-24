@@ -1,0 +1,11 @@
+{
+  "notice": "EVALUATION GROUND TRUTH ONLY. Never send this file to any AI agent; it is used to score agent output in tests.",
+  "scenario_id": "auth-jwt-key-mismatch",
+  "expected_outcome": "diagnosis",
+  "expected_severity": "high",
+  "likely_cause": "JWT signing key rotation in auth-service (new kid shopkart-2026-12-b) was not picked up by api-gateway, whose JWKS cache refreshes every 24h and does not refresh on unknown kid. Tokens signed with the new key fail validation, causing 401s for users who logged in after 09:15.",
+  "likely_cause_keywords": ["signing key", "rotation", "JWKS", "kid", "cache"],
+  "key_evidence_markers": ["not found in cached JWKS", "new active signing key", "refresh_on_unknown_kid=false"],
+  "relevant_runbooks": ["RB-002"],
+  "relevant_tools": ["get_recent_errors", "check_api_health", "get_system_metrics"]
+}
