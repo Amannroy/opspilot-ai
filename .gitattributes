@@ -1,0 +1,2 @@
+# Store text files with LF line endings so Docker/CI (Linux) behave the same as Windows.
+* text=auto eol=lf

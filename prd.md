@@ -1,5 +1,6 @@
 # OpsPilot AI — Product Requirements Document
-Version 1.0 | Five-day portfolio MVP | Free-first
+Version 1.1 | Five-day portfolio MVP | Free-first
+(v1.1: approved architectural decisions and verified free-tier deployment plan, see sections 13–14.)
 
 ## 1. Purpose
 Help software engineers investigate application incidents using evidence from logs, documentation and authorised diagnostic tools. Produce likely causes, citations to evidence, suggested next steps and optional incident tickets. This is a portfolio demonstration, not an enterprise-ready autonomous remediation system.
@@ -15,15 +16,15 @@ Authentication: register, login, logout; clear errors.
 Dashboard: incident form, sample incident selector, optional TXT log upload, investigation status, report, approval controls and history. Display whether evidence is simulated or collected from the controlled test service. Responsive layout, loading/error/empty states. No fake live progress.
 
 ## 4. Architecture and proposed stack
-Next.js + Tailwind frontend; Python FastAPI backend; LangGraph workflow; LangChain retrieval integration where useful; Groq-compatible LLM provider with configurable model; local sentence-transformer embeddings; Qdrant local persistent mode or a verified free hosted instance; PostgreSQL for users and incidents; official Python MCP SDK; Docker; GitHub Actions; pytest and focused browser tests. Prefer a lightweight embedding model. Use structured logs and optional Langfuse only if feasible. Verify current provider quotas, memory requirements and deployment compatibility before committing. No paid resources without approval.
+Next.js + Tailwind frontend; Python FastAPI backend; LangGraph workflow; LangChain limited to the Groq chat-model wrapper (retrieval is written directly); Groq-compatible LLM provider with configurable model; local lightweight embeddings via fastembed (ONNX, no PyTorch); Qdrant embedded/local mode, rebuilt from seeded runbooks at startup; PostgreSQL for users and incidents; official Python MCP SDK; Docker; GitHub Actions; pytest and focused browser tests. Prefer a lightweight embedding model. Use structured logs and optional Langfuse only if feasible. Verify current provider quotas, memory requirements and deployment compatibility before committing. No paid resources without approval.
 
 Frontend → FastAPI → validation → LangGraph supervisor → log/knowledge/diagnostic nodes → resolution → report → explicit approval → ticket service → PostgreSQL.
 
 ## 5. Agent responsibilities
-- Supervisor: routes to appropriate nodes based on the incident and available evidence. Use a bounded graph and structured routing; do not invent unnecessary agent loops.
+- Supervisor: routes to appropriate nodes based on the incident and available evidence. Deterministic, rule-based routing (no LLM call) in a bounded graph; do not invent unnecessary agent loops.
 - Log agent: analyse sanitised logs using LLM structured output; cite log line identifiers; distinguish facts from hypotheses.
 - Knowledge agent: embed query, retrieve relevant runbook chunks, return source IDs and excerpts. Ingest seeded runbooks offline; chunk and embed documents once; do not claim unsupported facts.
-- Diagnostic agent: select allowlisted read-only MCP tools. Tools: check_api_health, check_database_status, get_system_metrics, get_recent_errors. Each takes an authorised scenario/service ID, never arbitrary URLs or shell commands. Use real controlled service checks where feasible; explicitly label simulated metrics.
+- Diagnostic agent: uses genuine LLM tool calling to select allowlisted read-only MCP tools (required MVP feature). The LLM only proposes tool calls; the backend validates tool name and arguments against the allowlist before executing through MCP, with a hard cap on tool calls and iterations and a per-call timeout. Tools: check_api_health, check_database_status, get_system_metrics, get_recent_errors. Each takes an authorised scenario/service ID, never arbitrary URLs or shell commands. Use real controlled service checks where feasible; explicitly label simulated metrics.
 - Resolution agent: combine evidence, produce likely cause, uncertainty, missing information and recommended next steps. Do not execute fixes. If evidence is insufficient, ask for more information.
 - Approval: separate authenticated backend action; never let LLM output substitute for consent. Create at most one ticket per investigation using idempotency and a database constraint. Rejection leaves report intact.
 
@@ -54,3 +55,19 @@ Time budget 20–25 hours; optional polish/observability may be deferred transpa
 
 ## 12. Development rules for Claude Code
 Implement only the explicitly approved phase. Before editing, explain plan, files and dependencies. After editing, explain changed files, important functions, request/response flow, decisions, limitations, commands and actual test results in simple language. Ask before adding paid services, destructive operations or major scope changes. Use feature branches and review before merging; do not push directly to main. Keep README and PRD aligned with approved changes. Stop at each checkpoint for user review. Explain relevant interview questions and answers. Build → Understand → Verify → Test → Proceed.
+
+## 13. Approved architectural decisions (v1.1)
+1. Embeddings: fastembed (lightweight ONNX model) instead of sentence-transformers, to fit free-host memory.
+2. Supervisor: deterministic rule-based routing; LLM calls reserved for analysis and tool selection.
+3. Vector store: embedded Qdrant (in-process), index rebuilt from seeded runbooks at startup; no separate Qdrant server.
+4. MCP: official MCP Python SDK server run as a stdio subprocess inside the backend container.
+5. Frontend calls the backend through Next.js `/api/*` rewrites (same-origin for the browser) to avoid cross-site cookie and CORS problems.
+6. Deferred as future work: Langfuse observability and Alembic migrations.
+7. Required: diagnostic agent uses LLM tool calling with strict allowlist, bounded execution and MCP integration (see section 5).
+
+## 14. Free-tier deployment plan (verified 2026-12-24 from official docs)
+- Frontend: Vercel Hobby. Functions max 300 s; external rewrite (proxy) timeout 120 s; 100 GB fast data transfer.
+- Backend: Render free web service (Docker). 0.1 CPU / 512 MB RAM; spins down after 15 min idle with roughly 1 min cold start; 750 free instance hours per month; ephemeral disk. Memory is the main constraint, so measure backend RAM in later phases.
+- Database: Neon Free Postgres. 1 GB per project, 100 CU-hours per project per month, compute scales to zero after 5 min idle, no credit card, not paused for inactivity. Render free Postgres was rejected because it expires after 30 days.
+- Rejected: Hugging Face Docker Spaces (now require a paid plan to create); Koyeb (no free web-service instance listed).
+- LLM: Groq free plan. Exact free-plan limits are shown per account in the Groq console. The public Developer-plan table lists about 10 RPM, 100 RPD and 8K TPM for several tool-calling models, so keep calls per investigation low and limit guest usage.

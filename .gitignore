@@ -1,0 +1,37 @@
+# --- Secrets: never commit real environment files ---
+.env
+.env.*
+!.env.example
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+*.egg-info/
+
+# --- Node / Next.js (frontend, Day 4) ---
+node_modules/
+.next/
+out/
+.vercel/
+playwright-report/
+test-results/
+
+# --- Local data generated at runtime ---
+qdrant_data/
+*.db
+*.sqlite3
+.cache/
+
+# --- Editors / OS ---
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
