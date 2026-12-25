@@ -28,6 +28,7 @@ class StructuredResponse(Generic[T]):
     usage: TokenUsage
     attempts: int  # how many API calls it took (1 = no retries)
     latency_seconds: float
+    retry_reasons: tuple[str, ...] = ()  # e.g. ("rate_limited(wait 3.0s)", "invalid_output")
 
 
 class LLMClient(Protocol):

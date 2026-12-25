@@ -8,6 +8,7 @@ visible and testable:
 - bad key / permission / bad request  no retry (fails immediately with a clear message)
 """
 
+import logging
 import time
 from collections.abc import Callable
 from typing import Any
@@ -26,6 +27,8 @@ from app.llm.base import (
     T,
     TokenUsage,
 )
+
+logger = logging.getLogger("opspilot.llm")
 
 MAX_ATTEMPTS = 3
 MAX_INVALID_OUTPUT_RETRIES = 1
@@ -66,6 +69,12 @@ class GroqLLMClient:
     def structured(self, schema: type[T], messages: list[BaseMessage]) -> StructuredResponse[T]:
         started = time.perf_counter()
         invalid_outputs = 0
+        reasons: list[str] = []
+
+        def retry(reason: str) -> None:
+            reasons.append(reason)
+            # Only the category is logged: never prompts, outputs or keys.
+            logger.warning("llm retry", extra={"model": self.model_name, "attempt": len(reasons), "reason": reason})
         for attempt in range(1, MAX_ATTEMPTS + 1):
             last_attempt = attempt == MAX_ATTEMPTS
             try:
@@ -74,11 +83,13 @@ class GroqLLMClient:
                 wait = _retry_after_seconds(error) or BACKOFF_SECONDS[min(attempt, len(BACKOFF_SECONDS)) - 1]
                 if last_attempt or wait > MAX_RATE_LIMIT_WAIT_SECONDS:
                     raise LLMRateLimitedError("The free LLM quota is temporarily used up. Please try again later.") from None
+                retry(f"rate_limited(wait {wait:.1f}s)")
                 self._sleep(wait)
                 continue
             except (groq.APITimeoutError, groq.APIConnectionError, groq.InternalServerError):
                 if last_attempt:
                     raise LLMUnavailableError("The LLM provider did not respond in time. Please try again.") from None
+                retry("timeout_or_server_error")
                 self._sleep(BACKOFF_SECONDS[attempt - 1])
                 continue
             except (groq.AuthenticationError, groq.PermissionDeniedError):
@@ -89,6 +100,7 @@ class GroqLLMClient:
                 # Strict mode: Groq rejects output that breaks the schema with json_validate_failed.
                 if "json_validate_failed" in str(error) and invalid_outputs < MAX_INVALID_OUTPUT_RETRIES and not last_attempt:
                     invalid_outputs += 1
+                    retry("invalid_output(schema_rejected_by_provider)")
                     continue
                 if "json_validate_failed" in str(error):
                     raise LLMInvalidOutputError("The model returned output that did not match the required format.") from None
@@ -98,6 +110,7 @@ class GroqLLMClient:
             if result.get("parsing_error") is not None or parsed is None:
                 if invalid_outputs < MAX_INVALID_OUTPUT_RETRIES and not last_attempt:
                     invalid_outputs += 1
+                    retry("invalid_output(unparseable)")
                     continue
                 raise LLMInvalidOutputError("The model returned output that did not match the required format.")
 
@@ -112,5 +125,6 @@ class GroqLLMClient:
                 ),
                 attempts=attempt,
                 latency_seconds=round(time.perf_counter() - started, 2),
+                retry_reasons=tuple(reasons),
             )
         raise LLMUnavailableError("The LLM request failed after several attempts.")  # pragma: no cover

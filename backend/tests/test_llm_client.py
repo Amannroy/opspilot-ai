@@ -69,6 +69,7 @@ def test_rate_limit_waits_for_retry_after_then_succeeds(client):
     response = client.structured(LogAnalysis, MESSAGES)
     assert response.attempts == 2
     assert client.sleeps == [3.0]
+    assert response.retry_reasons == ("rate_limited(wait 3.0s)",)
 
 
 def test_rate_limit_with_long_wait_fails_fast(client):
@@ -108,7 +109,20 @@ def test_invalid_output_is_retried_once_then_fails(client):
 def test_invalid_output_then_valid_output_succeeds(client):
     bad = {"raw": AIMessage("{}"), "parsed": None, "parsing_error": ValueError("bad json")}
     client.script(bad, GOOD_RESULT)
-    assert client.structured(LogAnalysis, MESSAGES).attempts == 2
+    response = client.structured(LogAnalysis, MESSAGES)
+    assert response.attempts == 2
+    assert response.retry_reasons == ("invalid_output(unparseable)",)
+
+
+def test_retry_logs_contain_only_the_reason_category(client, caplog):
+    import logging
+
+    caplog.set_level(logging.WARNING, logger="opspilot.llm")
+    client.script(groq.APITimeoutError(request=REQUEST), GOOD_RESULT)
+    client.structured(LogAnalysis, [HumanMessage("SECRET PROMPT CONTENT")])
+    record = caplog.records[-1]
+    assert record.reason == "timeout_or_server_error"
+    assert "SECRET PROMPT CONTENT" not in f"{record.getMessage()} {record.__dict__}"
 
 
 def test_strict_schema_violation_from_groq_is_treated_as_invalid_output(client):

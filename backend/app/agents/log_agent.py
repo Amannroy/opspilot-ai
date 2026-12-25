@@ -63,6 +63,7 @@ class LogAgentResult(BaseModel):
     output_tokens: int = 0
     total_tokens: int = 0
     attempts: int = 0
+    retry_reasons: list[str] = []
     latency_seconds: float = 0.0
     lines_total: int = 0
     lines_sent: int = 0
@@ -175,6 +176,7 @@ def run_log_agent(prepared: PreparedInput, llm: LLMClient) -> LogAgentResult:
         output_tokens=usage.output_tokens,
         total_tokens=usage.total_tokens,
         attempts=response.attempts,
+        retry_reasons=list(response.retry_reasons),
         latency_seconds=response.latency_seconds,
         citation_issues=issues,
         **{**base, "model": response.model},

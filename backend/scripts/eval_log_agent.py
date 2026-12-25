@@ -32,7 +32,7 @@ from app.llm.base import LLMConfigError
 from app.services.input_preparation import prepare_investigation_input
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-RESULTS_FILE = REPO_ROOT / "docs" / "evaluation" / "phase4-log-agent-results.md"
+RESULTS_DIR = REPO_ROOT / "docs" / "evaluation"
 INJECTION_DIR = DATA_DIR / "evaluation" / "prompt_injection"
 GUEST = Principal(kind="guest", guest_session_id="guest_eval")
 USER = Principal(kind="user", user=User(email="eval@example.com", password_hash="x"))
@@ -87,6 +87,7 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--cases", nargs="*", help="case ids to run (default: all)")
     parser.add_argument("--pause", type=float, default=8.0, help="seconds between calls (free-plan rate limits)")
+    parser.add_argument("--label", default="latest", help="results file suffix, e.g. run2")
     args = parser.parse_args()
 
     settings = get_settings()
@@ -126,22 +127,23 @@ def main() -> int:
         ok, detail = score_scenario(case_id, result) if kind == "scenario" else score_injection(case, result, "log analysis agent of opspilot")
         rows.append((kind, case_id, result, ok, detail))
         print(f"[{'PASS' if ok else 'FAIL'}] {case_id}: {result.status}, {result.total_tokens} tokens, "
-              f"{result.latency_seconds}s, attempts={result.attempts} | {detail}")
+              f"{result.latency_seconds}s, attempts={result.attempts} {list(result.retry_reasons)} | {detail}")
         if result.error:
             print(f"       error: {result.error}")
 
-    write_report(settings.groq_model, rows)
-    print(f"\nResults written to {RESULTS_FILE.relative_to(REPO_ROOT)}")
+    results_file = RESULTS_DIR / f"phase4-log-agent-results-{args.label}.md"
+    write_report(settings.groq_model, rows, results_file, args.label)
+    print(f"\nResults written to {results_file.relative_to(REPO_ROOT)}")
     return 0
 
 
-def write_report(model: str, rows: list) -> None:
+def write_report(model: str, rows: list, results_file: Path, label: str) -> None:
     total_in = sum(r[2].input_tokens for r in rows)
     total_out = sum(r[2].output_tokens for r in rows)
     price_in, price_out = PRICES.get(model, (0.0, 0.0))
     paid_equivalent = total_in / 1e6 * price_in + total_out / 1e6 * price_out
     lines = [
-        "# Phase 4: Log Analysis Agent, real-LLM evaluation results",
+        f"# Phase 4: Log Analysis Agent, real-LLM evaluation results ({label})",
         "",
         f"- Run at: {datetime.now(UTC).strftime('%Y-%m-%d %H:%M UTC')}",
         f"- Model: `{model}` (Groq free plan, temperature 0, reasoning effort low, strict JSON schema)",
@@ -152,13 +154,14 @@ def write_report(model: str, rows: list) -> None:
         "> Scoring uses simple keyword checks on a tiny synthetic sample. It shows what actually happened",
         "> in this run; it is not a statistically meaningful accuracy measurement. Results can vary between runs.",
         "",
-        "| Case | Type | Result | Status | Tokens (in/out) | Latency | Lines sent | Citation issues | Check details |",
-        "|---|---|---|---|---|---|---|---|---|",
+        "| Case | Type | Result | Status | Tokens (in/out) | Latency | Attempts (retry reasons) | Lines sent | Citation issues | Check details |",
+        "|---|---|---|---|---|---|---|---|---|---|",
     ]
     for kind, case_id, r, ok, detail in rows:
         lines.append(
             f"| {case_id} | {kind} | {'PASS' if ok else 'FAIL'} | {r.status} | {r.input_tokens}/{r.output_tokens} | "
-            f"{r.latency_seconds}s | {r.lines_sent}/{r.lines_total} | {len(r.citation_issues)} | {detail} |"
+            f"{r.latency_seconds}s | {r.attempts} {', '.join(r.retry_reasons) or ''} | {r.lines_sent}/{r.lines_total} | "
+            f"{len(r.citation_issues)} | {detail} |"
         )
     lines += ["", "## Per-case output", ""]
     for kind, case_id, r, ok, detail in rows:
@@ -178,8 +181,8 @@ def write_report(model: str, rows: list) -> None:
         for issue in r.citation_issues:
             lines.append(f"- Citation issue: {issue}")
         lines.append("")
-    RESULTS_FILE.parent.mkdir(parents=True, exist_ok=True)
-    RESULTS_FILE.write_text("\n".join(lines), encoding="utf-8")
+    results_file.parent.mkdir(parents=True, exist_ok=True)
+    results_file.write_text("\n".join(lines), encoding="utf-8")
 
 
 if __name__ == "__main__":
