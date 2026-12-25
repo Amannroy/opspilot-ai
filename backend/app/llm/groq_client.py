@@ -3,7 +3,8 @@
 Retries are handled HERE (the SDK's own retries are switched off) so they are bounded,
 visible and testable:
 - invalid/unparseable output ........ 1 retry (also malformed tool calls: tool_use_failed)
-- rate limit (429) .................. wait for `retry-after` if it is short, up to 3 attempts
+- rate limit (429) .................. wait for `retry-after` if it is at most LLM_MAX_RATE_LIMIT_WAIT_SECONDS
+                                       (default 60 s: the free plan's per-minute token window), up to 3 attempts
 - timeout / network / 5xx ........... short backoff, up to 3 attempts
 - bad key / permission / bad request  no retry (fails immediately with a clear message)
 """
@@ -34,7 +35,6 @@ logger = logging.getLogger("opspilot.llm")
 
 MAX_ATTEMPTS = 3
 MAX_INVALID_OUTPUT_RETRIES = 1
-MAX_RATE_LIMIT_WAIT_SECONDS = 20.0
 BACKOFF_SECONDS = (1.0, 2.0)
 
 
@@ -51,6 +51,7 @@ class GroqLLMClient:
         if settings.groq_api_key is None:
             raise LLMConfigError("GROQ_API_KEY is not configured. Add it to your local .env file.")
         self.model_name = settings.groq_model
+        self._max_rate_limit_wait = settings.llm_max_rate_limit_wait_seconds
         self._sleep = sleep  # injectable so tests do not really wait
         self._chat = ChatGroq(
             model=settings.groq_model,
@@ -127,7 +128,7 @@ class GroqLLMClient:
                 raise LLMInvalidOutputError("The model returned output that did not match the required format.") from None
             except groq.RateLimitError as error:
                 wait = _retry_after_seconds(error) or BACKOFF_SECONDS[min(attempt, len(BACKOFF_SECONDS)) - 1]
-                if last_attempt or wait > MAX_RATE_LIMIT_WAIT_SECONDS:
+                if last_attempt or wait > self._max_rate_limit_wait:
                     raise LLMRateLimitedError("The free LLM quota is temporarily used up. Please try again later.") from None
                 retry(f"rate_limited(wait {wait:.1f}s)")
                 self._sleep(wait)

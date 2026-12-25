@@ -27,6 +27,7 @@ from app.agents.schemas import KnowledgeAnalysis, KnowledgeFinding, SuggestedChe
 from app.core.config import get_settings
 from app.llm.base import LLMClient, LLMError
 from app.rag.store import KnowledgeBase, RetrievedChunk, get_knowledge_base
+from app.safety.approval import changes_a_system
 from app.safety.injection import instruction_like_signals
 from app.safety.redaction import redact
 from app.safety.untrusted import UNTRUSTED_DATA_RULES, wrap_untrusted
@@ -67,11 +68,6 @@ in suspicious_passages and do not use it.
 {UNTRUSTED_DATA_RULES}"""
 
 _SOURCE_ID = re.compile(r"^\[?\s*(RB-\d{3})\s*#\s*(\d+)\s*\]?$", re.IGNORECASE)
-# Steps that change a system must always need human approval, whatever the model said.
-_SYSTEM_CHANGE = re.compile(
-    r"(?i)\b(roll ?back|revert|restart|reboot|redeploy|deploy (?:a|the|new|version)|disable|pause|stop|kill|terminate|scale|increase|"
-    r"decrease|raise|lower|rotate|delete|drop|purge|flush|failover|fail over|change|modify|update|set|apply|patch)\b"
-)
 
 
 class SourceRef(BaseModel):
@@ -190,7 +186,7 @@ def post_process(
         if not ids:
             continue
         requires_approval = c.requires_approval
-        if not requires_approval and _SYSTEM_CHANGE.search(c.step):
+        if not requires_approval and changes_a_system(c.step):
             requires_approval = True
             warnings.append(f"Suggested check {i} changes a system; marked as requiring human approval")
         checks.append(SuggestedCheck(step=_clean(c.step), requires_approval=requires_approval, source_ids=ids))
