@@ -9,7 +9,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Self
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # backend/app/core/config.py -> parents[3] is the repository root, where .env lives.
@@ -39,6 +39,24 @@ class Settings(BaseSettings):
     guest_session_max_age_hours: int = 2
     # Browser origin allowed to send state-changing requests (CSRF Origin check).
     frontend_origin: str = "http://localhost:3000"
+
+    # --- LLM (Groq) ---
+    # Optional so the app (and mocked tests) run without a key; real LLM calls fail clearly without it.
+    groq_api_key: SecretStr | None = None
+    # Production Groq model with strict JSON-schema structured output and tool calling.
+    groq_model: str = "openai/gpt-oss-120b"
+    llm_timeout_seconds: float = 30.0
+    llm_max_output_tokens: int = 2048  # includes the model's hidden reasoning tokens
+    llm_reasoning_effort: str = "low"  # low = fewer reasoning tokens = less free quota used
+    llm_log_token_budget: int = 2000  # max estimated tokens of log lines sent per analysis
+
+    @field_validator("groq_api_key", mode="before")
+    @classmethod
+    def _ignore_placeholder_key(cls, value: object) -> object:
+        # Treat the .env.example placeholder (or an empty value) as "not configured".
+        if isinstance(value, str) and (not value.strip() or value.startswith("replace-with")):
+            return None
+        return value
 
     @model_validator(mode="after")
     def _production_must_use_secure_cookies(self) -> Self:
