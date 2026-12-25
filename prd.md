@@ -70,7 +70,7 @@ Implement only the explicitly approved phase. Before editing, explain plan, file
 - Backend: Render free web service (Docker). 0.1 CPU / 512 MB RAM; spins down after 15 min idle with roughly 1 min cold start; 750 free instance hours per month; ephemeral disk. Memory is the main constraint, so measure backend RAM in later phases.
 - Database: Neon Free Postgres. 1 GB per project, 100 CU-hours per project per month, compute scales to zero after 5 min idle, no credit card, not paused for inactivity. Render free Postgres was rejected because it expires after 30 days.
 - Rejected: Hugging Face Docker Spaces (now require a paid plan to create); Koyeb (no free web-service instance listed).
-- LLM: Groq free plan.
+- LLM: Groq free plan. Exact free-plan limits are shown per account in the Groq console. The public Developer-plan table lists about 10 RPM, 100 RPD and 8K TPM for several tool-calling models, so keep calls per investigation low and limit guest usage.
 
 ## 15. Authentication and session design (Phase 2)
 - Passwords hashed with Argon2id (argon2-cffi); login returns one generic error and verifies against a dummy hash for unknown emails (no account enumeration by timing). Registration returns 409 for a duplicate email (accepted MVP trade-off).
@@ -78,4 +78,13 @@ Implement only the explicitly approved phase. Before editing, explain plan, file
 - Guest sessions: POST /auth/guest issues a random signed guest id (no database row); guests may only run predefined demo scenarios and never upload logs; guest investigation cap of 5 enforced when investigations are created.
 - CSRF: SameSite=Lax + Origin check against FRONTEND_ORIGIN + double-submit token (GET /auth/csrf → `opspilot_csrf` cookie, echoed in `X-CSRF-Token` header) on every non-GET request.
 - Rate limits (in-memory, per IP): register 5/min, login 5/min, guest 10/min.
-- Ownership: every investigation query includes the owner condition; other owners' records return 404. Added routes: GET /auth/csrf, POST /auth/guest. Exact free-plan limits are shown per account in the Groq console. The public Developer-plan table lists about 10 RPM, 100 RPD and 8K TPM for several tool-calling models, so keep calls per investigation low and limit guest usage.
+- Ownership: every investigation query includes the owner condition; other owners' records return 404. Added routes: GET /auth/csrf, POST /auth/guest.
+
+## 16. Input validation and safety layer (Phase 3)
+- Limits: description 10–2000 chars; logs .txt only, UTF-8, ≤256 KB, ≤2000 lines; lines over 1000 chars truncated. 413 too large, 415 wrong type, 422 invalid content. Uploads are read with a size cap, never fully buffered.
+- Rejected: binary content (NUL bytes / control characters), UTF-16, invalid UTF-8. Removed: zero-width and bidi characters, ANSI codes, control characters.
+- Redaction (best effort, NOT a guarantee): private keys, connection-string passwords, JWTs, Bearer/Basic tokens, known API key formats, secret-named key=value pairs. Context is kept (key names, hosts); line count is preserved; only counts are reported. All patterns are bounded and tested against adversarial 256 KB inputs (ReDoS).
+- Guests: predefined scenario only, no uploads or pasted logs, and their free-text description is replaced by the scenario's description. Users choose either a demo scenario or their own logs.
+- Log lines get stable IDs (L<original line number>) for citations. Content for the LLM is wrapped in randomly named untrusted-data tags with look-alike tags neutralised; this reduces but does not prevent prompt injection, which is mitigated mainly by read-only allowlisted tools, schema-validated output and human approval.
+- Raw input is never logged (only sizes and redaction counts); only the redacted description is persisted; log lines are not stored.
+- Prompt-injection evaluation fixtures: backend/data/evaluation/prompt_injection/ (6 cases).
