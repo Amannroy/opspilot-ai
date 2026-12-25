@@ -9,7 +9,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from app.api.routes import auth, demo, health, investigations
+from app.api.routes import auth, controlled, demo, health, investigations
 from app.core.config import get_settings
 from app.core.csrf import CSRFMiddleware
 
@@ -33,6 +33,7 @@ def create_app() -> FastAPI:
     app.include_router(auth.router)
     app.include_router(demo.router)
     app.include_router(investigations.router)
+    app.include_router(controlled.router)
     return app
 
 

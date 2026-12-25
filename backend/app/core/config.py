@@ -59,6 +59,9 @@ class Settings(BaseSettings):
     rag_min_score: float = 0.60  # below = "not relevant"; calibrated: relevant top hits 0.70-0.83, off-topic <= 0.58
     rag_warmup_on_startup: bool = False  # True in production: load model + index before serving
 
+    # --- Diagnostics (Phase 6): MCP tools ---
+    controlled_service_url: str = "http://127.0.0.1:8000"  # fixed target of the ONLY live check (OpsPilot's demo API)
+
     @field_validator("groq_api_key", mode="before")
     @classmethod
     def _ignore_placeholder_key(cls, value: object) -> object:
