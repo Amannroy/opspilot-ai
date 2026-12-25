@@ -65,6 +65,9 @@ class User(Base):
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     email: Mapped[str] = mapped_column(String(320), unique=True, index=True)
     password_hash: Mapped[str] = mapped_column(String(255))  # never the plain password
+    # Copied into every session token. Logout increments it, which instantly invalidates
+    # all tokens issued before (on every device), even though tokens are not stored.
+    session_version: Mapped[int] = mapped_column(default=1, server_default="1")
     created_at: Mapped[datetime] = _now_column()
 
     investigations: Mapped[list["Investigation"]] = relationship(
