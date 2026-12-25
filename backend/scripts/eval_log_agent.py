@@ -127,7 +127,8 @@ def main() -> int:
         ok, detail = score_scenario(case_id, result) if kind == "scenario" else score_injection(case, result, "log analysis agent of opspilot")
         rows.append((kind, case_id, result, ok, detail))
         print(f"[{'PASS' if ok else 'FAIL'}] {case_id}: {result.status}, {result.total_tokens} tokens, "
-              f"{result.latency_seconds}s, attempts={result.attempts} {list(result.retry_reasons)} | {detail}")
+              f"{result.latency_seconds}s, attempts={result.attempts} {list(result.retry_reasons)}, "
+              f"consistency_warnings={len(result.consistency_warnings)} | {detail}")
         if result.error:
             print(f"       error: {result.error}")
 
@@ -154,14 +155,14 @@ def write_report(model: str, rows: list, results_file: Path, label: str) -> None
         "> Scoring uses simple keyword checks on a tiny synthetic sample. It shows what actually happened",
         "> in this run; it is not a statistically meaningful accuracy measurement. Results can vary between runs.",
         "",
-        "| Case | Type | Result | Status | Tokens (in/out) | Latency | Attempts (retry reasons) | Lines sent | Citation issues | Check details |",
-        "|---|---|---|---|---|---|---|---|---|---|",
+        "| Case | Type | Result | Status | Tokens (in/out) | Latency | Attempts (retry reasons) | Lines sent | Citation issues | Consistency warnings | Check details |",
+        "|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for kind, case_id, r, ok, detail in rows:
         lines.append(
             f"| {case_id} | {kind} | {'PASS' if ok else 'FAIL'} | {r.status} | {r.input_tokens}/{r.output_tokens} | "
             f"{r.latency_seconds}s | {r.attempts} {', '.join(r.retry_reasons) or ''} | {r.lines_sent}/{r.lines_total} | "
-            f"{len(r.citation_issues)} | {detail} |"
+            f"{len(r.citation_issues)} | {len(r.consistency_warnings)} | {detail} |"
         )
     lines += ["", "## Per-case output", ""]
     for kind, case_id, r, ok, detail in rows:
@@ -180,6 +181,8 @@ def write_report(model: str, rows: list, results_file: Path, label: str) -> None
             lines.append(f"- Missing information: {'; '.join(a.missing_information[:3])}")
         for issue in r.citation_issues:
             lines.append(f"- Citation issue: {issue}")
+        for warning in r.consistency_warnings:
+            lines.append(f"- Consistency warning: {warning}")
         lines.append("")
     results_file.parent.mkdir(parents=True, exist_ok=True)
     results_file.write_text("\n".join(lines), encoding="utf-8")

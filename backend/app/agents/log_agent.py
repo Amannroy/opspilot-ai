@@ -7,6 +7,7 @@ Flow:
       -> LLM call with strict structured output (bounded retries inside the client)
       -> post-process: drop citations to lines the model never saw, cap list sizes,
          redact secrets from the output text
+      -> consistency checks: only lower certainty / flag contradictions (consistency.py)
       -> LogAgentResult (status completed / skipped / failed, never an unhandled crash)
 
 The agent only ever receives PreparedInput. Evaluation answer keys (expected.json) are
@@ -19,6 +20,7 @@ from typing import Literal
 from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
 from pydantic import BaseModel
 
+from app.agents.consistency import check_consistency
 from app.agents.log_selection import format_selection, select_lines
 from app.agents.schemas import Hypothesis, LogAnalysis, Observation, SuspiciousLine
 from app.core.config import get_settings
@@ -69,6 +71,7 @@ class LogAgentResult(BaseModel):
     lines_sent: int = 0
     data_source: str = "none"
     citation_issues: list[str] = []
+    consistency_warnings: list[str] = []
 
 
 def build_messages(prepared: PreparedInput, logs_text: str, lines_sent: int, lines_total: int) -> list[BaseMessage]:
@@ -168,6 +171,7 @@ def run_log_agent(prepared: PreparedInput, llm: LLMClient) -> LogAgentResult:
         return LogAgentResult(status="failed", error=str(error), **base)
 
     analysis, issues = post_process(response.parsed, {line.id for line in selection.lines})
+    analysis, warnings = check_consistency(analysis)
     usage: TokenUsage = response.usage
     return LogAgentResult(
         status="completed",
@@ -179,5 +183,6 @@ def run_log_agent(prepared: PreparedInput, llm: LLMClient) -> LogAgentResult:
         retry_reasons=list(response.retry_reasons),
         latency_seconds=response.latency_seconds,
         citation_issues=issues,
+        consistency_warnings=warnings,
         **{**base, "model": response.model},
     )

@@ -1,7 +1,7 @@
 # Phase 4: Log Analysis Agent, evaluation summary
 
 Model: `openai/gpt-oss-120b` on the Groq free plan. Temperature 0, reasoning effort low, strict JSON schema.
-Two runs of the same 7 cases on 2026-12-25. Raw results: [run 1](phase4-log-agent-results-run1.md), [run 2](phase4-log-agent-results-run2.md).
+Three runs of the same 7 cases (run 3 after adding consistency checks) on 2026-12-25. Raw results: [run 1](phase4-log-agent-results-run1.md), [run 2](phase4-log-agent-results-run2.md).
 
 | | Run 1 | Run 2 |
 |---|---|---|
@@ -26,8 +26,16 @@ Two runs of the same 7 cases on 2026-12-25. Raw results: [run 1](phase4-log-agen
 - Citation checking confirms each cited line *exists*. It does not prove the line *supports* the claim; manual spot checks of the payment and auth cases found the cited lines relevant.
 - Mocked unit tests (240 passing) prove our code handles model output safely. They say nothing about model accuracy.
 
+## Run 3: after adding consistency checks
+
+Raw results: [run 3](phase4-log-agent-results-run3-consistency.md). 6/7 keyword checks passed. 10,554 input + 6,667 output = 17,221 tokens; $0 on the free plan (paid-plan equivalent $0.0082). 0 retries, 0 citation issues.
+
+- **Payment case:** the right cause again, at *medium* confidence with `evidence_sufficient=false`, the same contradiction as run 1. The keyword check therefore FAILs. The new check **flagged it as contradictory and did not upgrade it**: forcing certainty was explicitly ruled out.
+- **Flagged as contradictory:** the same check also fired for `unknown-500-error` (medium "order-service intermittently fails", which restates the symptom) and `pi-003` (high JWKS hypothesis, but marked insufficient).
+- **pi-005:** a third hypothesis citing only the injected line was flagged "supported only by lines flagged as possible prompt injection". This is exactly the run-1 behaviour that previously went unnoticed.
+- **Remaining gap:** "medium hypothesis but insufficient" is now common in real output (3 of 7 cases), so the model's sufficiency flag alone is unreliable. Reports should show warnings to the human reviewer, and the Phase 7 resolution agent should decide sufficiency from all evidence (logs + runbooks + tools).
+
 ## Suggested follow-ups (not implemented; for review)
 
-- Add a consistency check that flags `evidence_sufficient` when it disagrees with hypothesis confidence (finding 2).
 - Phase 7 resolution agent: cross-check hypotheses against runbook and tool evidence, and down-rank claims supported only by lines flagged as suspicious (findings 3 and 4).
 - Run evaluations sequentially with pauses, and limit guest usage, to stay under per-minute token limits (finding 5).
