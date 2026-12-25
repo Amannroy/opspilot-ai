@@ -100,6 +100,13 @@ Refused calls are **never executed**. They are recorded in `rejected_calls` (an 
 
 `uv run pytest`: **392 passed** (88 new in Phase 6). They use a mock LLM with the **real** MCP subprocess: real stdio, real tool code. A fake misbehaving server (`tests/fake_mcp_server.py`) covers slow, crashing, oversized and non-JSON tools.
 
+**Intermittent failure found and fixed before the merge.** One full run before the Phase 6 commit reported `1 failed, 391 passed`, and the commit still went through because the command piped pytest into `tail`, which hides pytest's exit status. Reproduced: **2 of 15** runs of the MCP + diagnostic suites failed, both on `test_closing_the_client_terminates_the_subprocess` with `psutil.NoSuchProcess`.
+
+- **Cause (in the test, not the product):** on Windows the venv `python.exe` is a launcher that starts the real interpreter as a grandchild process. Closing the client ends the whole tree, but a process can take a few ms to disappear. The test called `pid_exists(pid)` (true) and then `Process(pid).status()`, by which time the process was gone.
+- **Fix:** `psutil.wait_procs(spawned, timeout=5)`, which counts "already gone" as exited and still fails if any spawned process is alive after 5 s. The assertion is just as strict; only the race is removed.
+- **Verified:** 40/40 isolated runs and 10/10 runs of the MCP + diagnostic suites passed after the fix.
+- **Workflow fix:** `backend/scripts/run_tests.sh` saves the complete output (`.test-logs/<time>.log`, plus JUnit XML naming every test), uses `set -o pipefail`, and exits with pytest's real status. Commits are now chained as `bash scripts/run_tests.sh && git commit ...`, so a failed run stops the commit (checked: a run that cannot pass exits 5 and the chain stops).
+
 ## 5. Real tool-calling evaluation (Groq free plan, `openai/gpt-oss-120b`)
 
 Raw: [run 1](../evaluation/phase6-diagnostic-agent-results-run1.md), [tool-output injection re-run](../evaluation/phase6-diagnostic-agent-results-run1-tool-output-injection.md).

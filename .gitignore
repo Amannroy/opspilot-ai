@@ -35,3 +35,6 @@ qdrant_data/
 .DS_Store
 Thumbs.db
 *.log
+
+# --- Test logs (scripts/run_tests.sh) ---
+.test-logs/

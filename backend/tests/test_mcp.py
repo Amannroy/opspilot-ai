@@ -179,10 +179,22 @@ def test_closing_the_client_terminates_the_subprocess():
     before = {p.pid for p in psutil.Process().children(recursive=True)}
     client = MCPDiagnosticsClient()
     with client:
-        spawned = {p.pid for p in psutil.Process().children(recursive=True)} - before
+        spawned = [p for p in psutil.Process().children(recursive=True) if p.pid not in before]
         assert spawned
     assert not client.running
-    assert not any(psutil.pid_exists(pid) and psutil.Process(pid).status() != psutil.STATUS_ZOMBIE for pid in spawned)
+    # On Windows the venv python.exe is a launcher that starts the real interpreter as a
+    # grandchild; the tree is ended on close but a process can take a few ms to disappear.
+    # Checking pid_exists() and then status() raced with that exit (a flaky NoSuchProcess).
+    # wait_procs() treats "already gone" as exited and fails if anything is still alive.
+    _, alive = psutil.wait_procs(spawned, timeout=5)
+    assert not [p for p in alive if _is_running(p)], f"subprocess still running after close: {alive}"
+
+
+def _is_running(proc: psutil.Process) -> bool:
+    try:
+        return proc.status() != psutil.STATUS_ZOMBIE
+    except psutil.NoSuchProcess:
+        return False
 
 
 def test_startup_failure_raises_a_clear_error():
