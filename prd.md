@@ -97,3 +97,13 @@ Implement only the explicitly approved phase. Before editing, explain plan, file
 - Output: observations (facts with citations), hypotheses (confidence + citations), missing_information, suspicious_lines, evidence_sufficient. Citations to lines not shown to the model are removed and reported; observations without valid evidence are dropped; output text is redacted again.
 - Consistency checks (app/agents/consistency.py) run after citation validation and only lower certainty or warn: unsupported medium/high hypotheses and hypotheses supported only by injection-flagged lines are lowered to low; evidence_sufficient=true without a supported medium/high hypothesis becomes false; the reverse contradiction is flagged, never upgraded.
 - Evaluation: backend/scripts/eval_log_agent.py runs real calls and writes docs/evaluation/phase4-log-agent-results-<label>.md (summary: docs/evaluation/phase4-summary.md). Only the evaluator reads expected.json.
+
+## 18. RAG and Knowledge Agent (Phase 5)
+- Embeddings: FastEmbed `BAAI/bge-small-en-v1.5` (384 dims, ~67 MB ONNX, CPU, local, free); model cached in backend/.cache/fastembed and baked into the Docker image at build time.
+- Vector store: embedded Qdrant (`:memory:` by default, rebuilt from data/runbooks/ at start-up in about 1 s; QDRANT_PATH may persist it). Only the five fictional runbooks are indexed, labelled `data_source: simulated`; expected.json, logs, evaluation fixtures and user incidents are never indexed (user text is only a query).
+- Chunking: one chunk per `##` section (≤1000 chars), IDs `RB-001#2`, content hash. Ingestion is idempotent: UUID5 point IDs, unchanged chunks skipped, changed re-embedded, removed deleted.
+- Retrieval: top 6 chunks with cosine ≥ 0.60 (calibrated: relevant ≥ 0.70, off-topic ≤ 0.59), plus the remaining sections of the best-matching runbook. Nothing relevant → status `insufficient` with no LLM call.
+- Knowledge Agent output: findings and suggested checks citing excerpt IDs, suspicious passages, evidence_sufficient. Post-processing removes citations to non-retrieved excerpts, drops items without valid citations or relying only on injection-flagged excerpts, forces requires_approval=true for system-changing steps, redacts output, and never upgrades evidence_sufficient.
+- Results carry a "fictional ShopKart runbooks" source label; user-uploaded incidents get an applicability warning.
+- Hosting: about 390–405 MB peak RSS in a 512 MB Linux container, so it fits Render free with one uvicorn worker and RAG_WARMUP_ON_STARTUP=true.
+- Details, measurements and evaluation results: docs/technical/phase5-rag-knowledge-agent.md.
