@@ -81,3 +81,26 @@ class KnowledgeAnalysis(_Strict):
     suggested_checks: list[SuggestedCheck]
     suspicious_passages: list[SuspiciousPassage]
     evidence_sufficient: bool
+
+
+# ---------- Diagnostic Agent (Phase 6) ----------
+
+
+class DiagnosticFinding(_Strict):
+    """A fact shown by diagnostic tool results, citing evidence IDs such as "T1"."""
+
+    statement: str
+    evidence_ids: list[str]
+
+
+class SuspiciousEvidence(_Strict):
+    evidence_id: str
+    reason: str
+
+
+class DiagnosticSummary(_Strict):
+    summary: str
+    findings: list[DiagnosticFinding]
+    unavailable_evidence: list[str]  # data the tools could not provide
+    suspicious_evidence: list[SuspiciousEvidence]
+    evidence_sufficient: bool

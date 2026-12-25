@@ -9,6 +9,7 @@ module feeds the agents, and the agents must never see the answer key.
 """
 
 import json
+import os
 from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
@@ -16,7 +17,9 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-DATA_DIR = Path(__file__).resolve().parents[1] / "data"
+# OPSPILOT_DATA_DIR exists only so tests/evaluation can point the MCP subprocess at a
+# copy of the fixtures (e.g. with a poisoned log). It is never set in production.
+DATA_DIR = Path(os.environ.get("OPSPILOT_DATA_DIR") or Path(__file__).resolve().parents[1] / "data")
 SCENARIOS_DIR = DATA_DIR / "scenarios"
 RUNBOOKS_DIR = DATA_DIR / "runbooks"
 

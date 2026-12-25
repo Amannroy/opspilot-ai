@@ -8,7 +8,7 @@ Agents depend on this interface, not on Groq directly. That gives us:
 from dataclasses import dataclass
 from typing import Generic, Protocol, TypeVar
 
-from langchain_core.messages import BaseMessage
+from langchain_core.messages import AIMessage, BaseMessage
 from pydantic import BaseModel
 
 T = TypeVar("T", bound=BaseModel)
@@ -31,8 +31,33 @@ class StructuredResponse(Generic[T]):
     retry_reasons: tuple[str, ...] = ()  # e.g. ("rate_limited(wait 3.0s)", "invalid_output")
 
 
+@dataclass(frozen=True)
+class ProposedToolCall:
+    """A tool call the MODEL PROPOSED. Nothing runs until our code has validated it."""
+
+    id: str
+    name: str
+    arguments: dict | None  # None when the model produced arguments that are not valid JSON
+    error: str | None = None
+
+
+@dataclass(frozen=True)
+class ToolStepResponse:
+    message: AIMessage  # the assistant message, to append to the conversation history
+    tool_calls: tuple[ProposedToolCall, ...]  # empty = the model chose to stop calling tools
+    model: str
+    usage: TokenUsage
+    attempts: int
+    latency_seconds: float
+    retry_reasons: tuple[str, ...] = ()
+
+
 class LLMClient(Protocol):
     model_name: str
+
+    def tool_step(self, messages: list[BaseMessage], tools: list[dict]) -> ToolStepResponse:
+        """One tool-calling turn: the model may propose calls to the given tools (OpenAI format)."""
+        ...
 
     def structured(self, schema: type[T], messages: list[BaseMessage]) -> StructuredResponse[T]:
         """Send messages and return output parsed into `schema`, or raise an LLMError."""

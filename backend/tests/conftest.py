@@ -103,3 +103,20 @@ def kb(embedder):
     base = KnowledgeBase(QdrantClient(location=":memory:"), embedder)
     base.ingest()
     return base
+
+
+# ---------- MCP (Phase 6) ----------
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _allow_parallel_mcp_servers_in_tests():
+    """Production allows one MCP subprocess at a time (memory). Tests share long-lived ones,
+    so they get a bigger pool; the concurrency tests install their own 1-slot semaphore."""
+    import threading
+
+    from app import mcp_client
+
+    original = mcp_client._slots
+    mcp_client._slots = threading.BoundedSemaphore(16)
+    yield
+    mcp_client._slots = original

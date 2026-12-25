@@ -15,19 +15,51 @@ It says NOTHING about how accurate a real model is. That is measured separately.
 from collections.abc import Callable
 from typing import Any
 
-from langchain_core.messages import BaseMessage
+from langchain_core.messages import AIMessage, BaseMessage
 from pydantic import ValidationError
 
-from app.llm.base import LLMInvalidOutputError, StructuredResponse, T, TokenUsage
+from app.llm.base import LLMInvalidOutputError, ProposedToolCall, StructuredResponse, T, TokenUsage, ToolStepResponse
 
 MockResponse = Any | Exception | Callable[[list[BaseMessage]], Any]
 
 
 class MockLLMClient:
-    def __init__(self, responses: list[MockResponse], model_name: str = "mock-llm") -> None:
+    def __init__(
+        self, responses: list[MockResponse], model_name: str = "mock-llm", tool_steps: list[MockResponse] | None = None
+    ) -> None:
         self._responses = list(responses)
+        self._tool_steps = list(tool_steps or [])
         self.model_name = model_name
         self.calls: list[list[BaseMessage]] = []
+        self.tool_calls_made: list[tuple[list[BaseMessage], list[dict]]] = []  # (messages, tools offered)
+
+    def tool_step(self, messages: list[BaseMessage], tools: list[dict]) -> ToolStepResponse:
+        """Queue items: a list of {"name", "args"} dicts (args None = malformed JSON), [] to stop,
+        an exception to raise, or a callable(messages, tools) returning one of those."""
+        self.tool_calls_made.append((list(messages), tools))
+        if not self._tool_steps:
+            raise AssertionError("MockLLMClient received more tool steps than queued")
+        step = self._tool_steps.pop(0)
+        if callable(step) and not isinstance(step, type):
+            step = step(messages, tools)
+        if isinstance(step, Exception):
+            raise step
+        n = len(self.tool_calls_made)
+        calls = tuple(
+            ProposedToolCall(
+                id=f"call_{n}_{i}", name=c["name"], arguments=c.get("args"),
+                error=None if c.get("args") is not None else "arguments were not valid JSON",
+            )
+            for i, c in enumerate(step)
+        )
+        message = AIMessage(
+            content="",
+            tool_calls=[{"id": c.id, "name": c.name, "args": c.arguments or {}, "type": "tool_call"} for c in calls],
+        )
+        return ToolStepResponse(
+            message=message, tool_calls=calls, model=self.model_name, usage=TokenUsage(80, 20, 100),
+            attempts=1, latency_seconds=0.0,
+        )
 
     def structured(self, schema: type[T], messages: list[BaseMessage]) -> StructuredResponse[T]:
         self.calls.append(messages)

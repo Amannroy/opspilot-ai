@@ -185,3 +185,71 @@ def test_mock_records_prompts_and_raises_queued_errors():
     with pytest.raises(LLMUnavailableError):
         mock.structured(LogAnalysis, [HumanMessage("hello prompt")])
     assert "hello prompt" in mock.prompt_text()
+
+
+# ---------- Tool-calling step (Phase 6) ----------
+
+
+class _FakeChat:
+    """Stands in for ChatGroq: bind_tools(...).invoke(...) returns scripted outcomes."""
+
+    def __init__(self, outcomes):
+        self.outcomes = list(outcomes)
+        self.bound = []
+
+    def bind_tools(self, tools, **kwargs):
+        self.bound.append((tools, kwargs))
+        return self
+
+    def invoke(self, messages):
+        outcome = self.outcomes.pop(0)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+
+TOOLS = [{"type": "function", "function": {"name": "check_api_health", "parameters": {"type": "object", "properties": {}}}}]
+
+
+def tool_message(calls=(), invalid=()):
+    return AIMessage(
+        "", tool_calls=list(calls), invalid_tool_calls=list(invalid),
+        usage_metadata={"input_tokens": 500, "output_tokens": 40, "total_tokens": 540},
+    )
+
+
+def test_tool_step_returns_proposed_calls_without_executing_anything(client):
+    client._chat = _FakeChat([tool_message([{"id": "c1", "name": "check_api_health", "args": {"service": "payment-service"}}])])
+    step = client.tool_step(MESSAGES, TOOLS)
+    assert [(c.id, c.name, c.arguments) for c in step.tool_calls] == [("c1", "check_api_health", {"service": "payment-service"})]
+    assert step.usage.total_tokens == 540 and step.attempts == 1
+    tools, kwargs = client._chat.bound[0]
+    assert tools == TOOLS and kwargs == {"tool_choice": "auto", "parallel_tool_calls": False}
+
+
+def test_tool_step_reports_malformed_arguments_as_none(client):
+    client._chat = _FakeChat([tool_message(invalid=[{"id": "c2", "name": "check_api_health", "args": "{not json", "error": "x"}])])
+    step = client.tool_step(MESSAGES, TOOLS)
+    assert step.tool_calls[0].arguments is None and step.tool_calls[0].error
+
+
+def test_tool_step_with_no_calls_means_the_model_stopped(client):
+    client._chat = _FakeChat([tool_message()])
+    assert client.tool_step(MESSAGES, TOOLS).tool_calls == ()
+
+
+def test_tool_step_retries_rate_limits_and_tool_use_failed_once(client):
+    client._chat = _FakeChat([
+        status_error(groq.RateLimitError, 429, headers={"retry-after": "2"}),
+        status_error(groq.BadRequestError, 400, "tool_use_failed: bad call"),
+        tool_message(),
+    ])
+    step = client.tool_step(MESSAGES, TOOLS)
+    assert step.attempts == 3 and client.sleeps == [2.0]
+    assert step.retry_reasons == ("rate_limited(wait 2.0s)", "invalid_output(tool_use_failed)")
+
+
+def test_tool_step_gives_up_after_repeated_tool_use_failed(client):
+    client._chat = _FakeChat([status_error(groq.BadRequestError, 400, "tool_use_failed")] * 2)
+    with pytest.raises(LLMInvalidOutputError):
+        client.tool_step(MESSAGES, TOOLS)

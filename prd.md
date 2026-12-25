@@ -107,3 +107,11 @@ Implement only the explicitly approved phase. Before editing, explain plan, file
 - Results carry a "fictional ShopKart runbooks" source label; user-uploaded incidents get an applicability warning.
 - Hosting: about 390–405 MB peak RSS in a 512 MB Linux container, so it fits Render free with one uvicorn worker and RAG_WARMUP_ON_STARTUP=true.
 - Details, measurements and evaluation results: docs/technical/phase5-rag-knowledge-agent.md.
+
+## 19. MCP and Diagnostic Agent (Phase 6)
+- MCP server: official MCP Python SDK 2.x (`MCPServer`), stdio subprocess (`python -m app.mcp_server.server`) started per investigation by `MCPDiagnosticsClient` (tool list verified, per-call timeout, clean shutdown, minimal environment without secrets, max one concurrent subprocess).
+- Tools (read-only): check_api_health, check_database_status, get_system_metrics, get_recent_errors, each taking an allowlisted scenario ID (bound by the backend) and a service from that scenario; plus check_controlled_service, a live check of OpsPilot's own intentionally failing controlled API (`/controlled-service/*`), not offered to the LLM in scenario investigations. Results are labelled `simulated` or `live`, ≤3000 chars, log lines redacted.
+- Diagnostic Agent: genuine Groq tool calling (`tool_step`, parallel calls off) with the same four tool specs for every scenario (no hardcoded mapping); the backend validates name, argument keys, types, service enum, limit and duplicates before execution; refused calls are audited and never run. Limits: 4 turns, 4 executed calls, 5 s per call, 90 s, 16K tokens. A separate strict structured call produces the DiagnosticSummary citing evidence IDs (T1…); citations are validated, injection-flagged evidence cannot be the only support, sufficiency is never upgraded.
+- Real user incidents: the Diagnostic Agent is skipped (no simulated evidence for real incidents).
+- Memory: about 430 MB non-cache in a 512 MB Linux container during an investigation (backend + FastEmbed + Qdrant + MCP subprocess).
+- Details, evaluation and measurements: docs/technical/phase6-mcp-diagnostic-agent.md.
