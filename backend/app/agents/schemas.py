@@ -104,3 +104,50 @@ class DiagnosticSummary(_Strict):
     unavailable_evidence: list[str]  # data the tools could not provide
     suspicious_evidence: list[SuspiciousEvidence]
     evidence_sufficient: bool
+
+
+# ---------- Resolution Agent (Phase 7) ----------
+
+Priority = Literal["low", "medium", "high", "critical"]
+
+
+class ReportFact(_Strict):
+    """Something the evidence SHOWS (log lines or tool results), not a guess."""
+
+    statement: str
+    evidence_ids: list[str]
+
+
+class ReportHypothesis(_Strict):
+    """A POSSIBLE cause. Confidence reflects the evidence; it is never a confirmed fact."""
+
+    statement: str
+    confidence: Confidence
+    evidence_ids: list[str]
+
+
+class Recommendation(_Strict):
+    """Advice for an engineer. OpsPilot never executes it."""
+
+    action: str
+    rationale: str
+    requires_approval: bool
+    evidence_ids: list[str]
+
+
+class ReportConflict(_Strict):
+    """Findings that disagree with each other."""
+
+    description: str
+    evidence_ids: list[str]
+
+
+class ResolutionDraft(_Strict):
+    summary: str
+    confirmed_facts: list[ReportFact]
+    hypotheses: list[ReportHypothesis]
+    recommendations: list[Recommendation]
+    conflicts: list[ReportConflict]
+    missing_information: list[str]
+    suggested_priority: Priority
+    evidence_sufficient: bool

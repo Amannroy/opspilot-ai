@@ -50,6 +50,9 @@ class Settings(BaseSettings):
     llm_max_output_tokens: int = 2048  # includes the model's hidden reasoning tokens
     llm_reasoning_effort: str = "low"  # low = fewer reasoning tokens = less free quota used
     llm_log_token_budget: int = 2000  # max estimated tokens of log lines sent per analysis
+    # Free plan: ~8K tokens/minute, but one investigation needs ~13K, so waiting out the per-minute
+    # window (retry-after up to ~60 s) is expected. Longer waits fail fast with a clear message.
+    llm_max_rate_limit_wait_seconds: float = 60.0
 
     # --- RAG (Phase 5): local embeddings + embedded Qdrant, all free and in-process ---
     embedding_model: str = "BAAI/bge-small-en-v1.5"  # 384-dim, ~67 MB ONNX, MIT licence
@@ -61,6 +64,13 @@ class Settings(BaseSettings):
 
     # --- Diagnostics (Phase 6): MCP tools ---
     controlled_service_url: str = "http://127.0.0.1:8000"  # fixed target of the ONLY live check (OpsPilot's demo API)
+
+    # --- Investigations (Phase 7): workflow budgets and free-quota protection ---
+    investigation_token_budget: int = 30000  # all LLM calls of one investigation (typical use: ~12-16K)
+    investigation_timeout_seconds: float = 240.0  # no new agent/LLM call starts after this
+    max_concurrent_investigations: int = 1  # 512 MB host: one workflow (and one MCP subprocess) at a time
+    user_daily_investigation_limit: int = 10  # per registered user, rolling 24 h
+    global_daily_investigation_limit: int = 12  # all users + guests, rolling 24 h (Groq free-plan daily request cap)
 
     @field_validator("groq_api_key", mode="before")
     @classmethod

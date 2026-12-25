@@ -1,0 +1,829 @@
+{
+ "catalog-slow-query": {
+  "id": "ef17dcef-17b6-4bd2-8188-b5ccbdc686a6",
+  "description": "Since this morning, category pages and product search take 5-8 seconds to load instead of under 300 ms. Nothing is fully down, but customers are complaining and conversion is dropping. A catalog-service database migration was applied last night as part of release v5.3.0.",
+  "scenario_id": "catalog-slow-query",
+  "status": "completed",
+  "approval_status": "pending",
+  "report": {
+   "report_version": 1,
+   "generated_by": "resolution_agent",
+   "summary": "The incident is caused by a missing index after migration 0047, leading to sequential scans, high DB CPU, and 5\u20118\u202fs page load times. Creating the index (or rolling back) and adding temporary caching are recommended mitigations.",
+   "data_notice": "Demo scenario: the incident, logs, runbooks and diagnostic results are fictional ShopKart data (simulated). They are not real production evidence.",
+   "evidence_sufficient": true,
+   "suggested_priority": "high",
+   "confirmed_facts": [
+    {
+     "statement": "Migration 0047_refactor_product_categories was applied as part of release v5.3.0.",
+     "evidence_ids": [
+      "L1"
+     ]
+    },
+    {
+     "statement": "Migration 0047 dropped index idx_products_category_popularity and replaced column category_id with primary_category_id, creating no new indexes.",
+     "evidence_ids": [
+      "L2",
+      "L3"
+     ]
+    },
+    {
+     "statement": "Version v5.3.0 was rolled out to all 4 catalog-service instances.",
+     "evidence_ids": [
+      "L4"
+     ]
+    },
+    {
+     "statement": "GET requests to product listings and search returned HTTP 200 but took 5\u20117\u202fs, exceeding the 1\u2011second threshold.",
+     "evidence_ids": [
+      "L5",
+      "L7",
+      "L9",
+      "L14"
+     ]
+    },
+    {
+     "statement": "Corresponding slow queries on catalog-db ran for 5\u20117\u202fs, scanning ~2.1\u202fM rows each.",
+     "evidence_ids": [
+      "L6",
+      "L8",
+      "L10"
+     ]
+    },
+    {
+     "statement": "Explain plan shows a sequential scan on products filtered by primary_category_id.",
+     "evidence_ids": [
+      "L11"
+     ]
+    },
+    {
+     "statement": "Database stats show 94\u202f% CPU, 118 active connections, average query latency 3870\u202fms, and 412 slow queries in the last 15\u202fminutes.",
+     "evidence_ids": [
+      "L12"
+     ]
+    },
+    {
+     "statement": "A single product lookup by primary key completed in 41\u202fms, indicating the table is otherwise reachable.",
+     "evidence_ids": [
+      "L13"
+     ]
+    },
+    {
+     "statement": "Storefront web reported category page LCP p75 = 7.9\u202fs and conversion down 23\u202f% vs last week.",
+     "evidence_ids": [
+      "L15"
+     ]
+    },
+    {
+     "statement": "Catalog-service health check reported DB latency 4.1\u202fs, above warning threshold.",
+     "evidence_ids": [
+      "L16"
+     ]
+    }
+   ],
+   "hypotheses": [
+    {
+     "statement": "Dropping index idx_products_category_popularity caused queries to fall back to sequential scans, leading to high DB latency and slow page loads.",
+     "confidence": "high",
+     "evidence_ids": [
+      "L2",
+      "L5",
+      "L6",
+      "L7",
+      "L8",
+      "L9",
+      "L10",
+      "L11",
+      "L12",
+      "L15",
+      "L16",
+      "T1",
+      "T2"
+     ]
+    },
+    {
+     "statement": "Increased request volume after the release contributed to higher DB load and slower responses.",
+     "confidence": "low",
+     "evidence_ids": [
+      "L5",
+      "L7",
+      "L9",
+      "L14",
+      "L12"
+     ]
+    }
+   ],
+   "recommendations": [
+    {
+     "action": "Run EXPLAIN on the top slow statements to confirm they are using Seq Scan and verify that the missing index would be used.",
+     "rationale": "Confirms the root cause and provides exact query patterns for index creation.",
+     "requires_approval": false,
+     "evidence_ids": [
+      "L11",
+      "RB-003#3"
+     ]
+    },
+    {
+     "action": "Create the missing index concurrently: `CREATE INDEX CONCURRENTLY idx_products_category_popularity ON products (primary_category_id, popularity_score DESC);`",
+     "rationale": "Restores the index that was dropped, allowing queries to use index scans and reducing CPU and latency.",
+     "requires_approval": true,
+     "evidence_ids": [
+      "L2",
+      "RB-003#4"
+     ]
+    },
+    {
+     "action": "If index creation cannot complete quickly, roll back release v5.3.0 on catalog-service instances.",
+     "rationale": "Provides an immediate mitigation to restore previous performance while the index is built.",
+     "requires_approval": true,
+     "evidence_ids": [
+      "L4",
+      "RB-003#4"
+     ]
+    },
+    {
+     "action": "Temporarily enable caching for the most frequently accessed category and search endpoints.",
+     "rationale": "Reduces load on the database while the index is being rebuilt.",
+     "requires_approval": false,
+     "evidence_ids": [
+      "RB-003#4"
+     ]
+    },
+    {
+     "action": "Collect request volume (RPS) before and after the release and compare CPU/connection metrics pre\u2011migration.",
+     "rationale": "Helps rule out traffic surge as a contributing factor and provides baseline metrics for future incidents.",
+     "requires_approval": false,
+     "evidence_ids": []
+    }
+   ],
+   "conflicts": [],
+   "missing_information": [
+    "Pre\u2011migration query plans and index usage statistics.",
+    "Exact request volume (RPS) before and after the release.",
+    "CPU and connection metrics from before the migration.",
+    "Confirmation that the dropped index was previously used by the slow queries."
+   ],
+   "evidence": [
+    {
+     "id": "L1",
+     "kind": "log_line",
+     "data_source": "simulated",
+     "source": "demo scenario logs",
+     "excerpt": "2026-12-20T01:10:04.551Z INFO  catalog-service migrate: applying 0047_refactor_product_categories (release v5.3.0)"
+    },
+    {
+     "id": "L2",
+     "kind": "log_line",
+     "data_source": "simulated",
+     "source": "demo scenario logs",
+     "excerpt": "2026-12-20T01:10:09.873Z INFO  catalog-service migrate: 0047 dropped index idx_products_category_popularity (replaced column category_id -> primary_category_id)"
+    },
+    {
+     "id": "L3",
+     "kind": "log_line",
+     "data_source": "simulated",
+     "source": "demo scenario logs",
+     "excerpt": "2026-12-20T01:10:10.002Z INFO  catalog-service migrate: 0047 complete; new indexes created: none"
+    },
+    {
+     "id": "L4",
+     "kind": "log_line",
+     "data_source": "simulated",
+     "source": "demo scenario logs",
+     "excerpt": "2026-12-20T01:12:30.440Z INFO  catalog-service deploy: version v5.3.0 rolled out to 4/4 instances"
+    },
+    {
+     "id": "L5",
+     "kind": "log_line",
+     "data_source": "simulated",
+     "source": "demo scenario logs",
+     "excerpt": "2026-12-20T07:31:18.229Z WARN  catalog-service [trace=e02c4a19] GET /api/v1/products?category=footwear&sort=popular 200 in 6842ms (threshold 1000ms)"
+    },
+    {
+     "id": "L7",
+     "kind": "log_line",
+     "data_source": "simulated",
+     "source": "demo scenario logs",
+     "excerpt": "2026-12-20T07:32:05.917Z WARN  catalog-service [trace=91b7d3e0] GET /api/v1/products?category=laptops&sort=popular 200 in 5930ms (threshold 1000ms)"
+    },
+    {
+     "id": "L9",
+     "kind": "log_line",
+     "data_source": "simulated",
+     "source": "demo scenario logs",
+     "excerpt": "2026-12-20T07:33:40.104Z WARN  catalog-service [trace=3aa61f58] GET /api/v1/products/search?q=running+shoes 200 in 7415ms (threshold 1000ms)"
+    },
+    {
+     "id": "L14",
+     "kind": "log_line",
+     "data_source": "simulated",
+     "source": "demo scenario logs",
+     "excerpt": "2026-12-20T07:38:44.380Z WARN  catalog-service [trace=0f9de6b2] GET /api/v1/products?category=home-decor&sort=popular 200 in 6120ms (threshold 1000ms)"
+    },
+    {
+     "id": "L6",
+     "kind": "log_line",
+     "data_source": "simulated",
+     "source": "demo scenario logs",
+     "excerpt": "2026-12-20T07:31:18.230Z WARN  catalog-db      slow query duration=6611ms statement=\"SELECT * FROM products WHERE primary_category_id = $1 AND is_active = true ORDER BY popularity_score DESC LIMIT 48\" rows_examined=2140377"
+    },
+    {
+     "id": "L8",
+     "kind": "log_line",
+     "data_source": "simulated",
+     "source": "demo scenario logs",
+     "excerpt": "2026-12-20T07:32:05.918Z WARN  catalog-db      slow query duration=5702ms statement=\"SELECT * FROM products WHERE primary_category_id = $1 AND is_active = true ORDER BY popularity_score DESC LIMIT 48\" rows_examined=2140377"
+    },
+    {
+     "id": "L10",
+     "kind": "log_line",
+     "data_source": "simulated",
+     "source": "demo scenario logs",
+     "excerpt": "2026-12-20T07:33:40.105Z WARN  catalog-db      slow query duration=7198ms statement=\"SELECT * FROM products WHERE primary_category_id = ANY($1) AND name ILIKE $2 ORDER BY popularity_score DESC LIMIT 48\" rows_examined=2140377"
+    },
+    {
+     "id": "L11",
+     "kind": "log_line",
+     "data_source": "simulated",
+     "source": "demo scenario logs",
+     "excerpt": "2026-12-20T07:35:00.006Z INFO  catalog-db      explain: plan for top slow query -> \"Seq Scan on products (cost=0.00..412883.10 rows=2140377) Filter: (primary_category_id = $1 AND is_active)\" ; \"Sort Method: top-N heapsort\""
+    },
+    {
+     "id": "L12",
+     "kind": "log_line",
+     "data_source": "simulated",
+     "source": "demo scenario logs",
+     "excerpt": "2026-12-20T07:36:12.660Z WARN  catalog-db      stats: cpu=94% active_connections=118 max_connections=200 avg_query_ms=3870 slow_queries_last_15m=412"
+    },
+    {
+     "id": "L13",
+     "kind": "log_line",
+     "data_source": "simulated",
+     "source": "demo scenario logs",
+     "excerpt": "2026-12-20T07:37:21.007Z INFO  catalog-service [trace=c71e0d23] GET /api/v1/products/sku-55102 200 in 41ms (lookup by primary key)"
+    },
+    {
+     "id": "L15",
+     "kind": "log_line",
+     "data_source": "simulated",
+     "source": "demo scenario logs",
+     "excerpt": "2026-12-20T07:40:00.003Z WARN  storefront-web performance: category page LCP p75=7.9s (target 2.5s) conversion down 23% vs last week"
+    },
+    {
+     "id": "L16",
+     "kind": "log_line",
+     "data_source": "simulated",
+     "source": "demo scenario logs",
+     "excerpt": "2026-12-20T07:41:15.552Z INFO  catalog-service health: /health/ready OK db=ok (latency 4.1s, above warning threshold)"
+    },
+    {
+     "id": "T1",
+     "kind": "tool_result",
+     "data_source": "simulated",
+     "source": "get_recent_errors(catalog-db)",
+     "excerpt": "{\"data_source\": \"simulated\", \"note\": \"SIMULATED fictional ShopKart demo data. Not collected from any real system.\", \"scenario_id\": \"catalog-slow-query\", \"service\": \"catalog-db\", \"available\": true, \"total_matching\": 4, \"lines\": [\"[L6] 2026-12-20T07:31:18.230Z WARN  catalog-db      slow query duration"
+    },
+    {
+     "id": "T2",
+     "kind": "tool_result",
+     "data_source": "simulated",
+     "source": "check_database_status(catalog-db)",
+     "excerpt": "{\"data_source\": \"simulated\", \"note\": \"SIMULATED fictional ShopKart demo data. Not collected from any real system.\", \"scenario_id\": \"catalog-slow-query\", \"service\": \"catalog-db\", \"available\": true, \"used_by\": \"catalog-service\", \"name\": \"catalog-db\", \"status\": \"degraded\", \"server_active_connections\": "
+    },
+    {
+     "id": "RB-003#3",
+     "kind": "runbook_excerpt",
+     "data_source": "simulated",
+     "source": "Runbook RB-003 \u201cSlow database queries and missing indexes\u201d, section \u201cDiagnosis steps\u201d (fictional ShopKart documentation)",
+     "excerpt": "Diagnosis steps include identifying top slow statements, running EXPLAIN to spot Seq Scan, reviewing migrations for dropped indexes, and correlating slowdown start with migration time. / Identify the top slow SQL statements and their average duration and call count. / Run EXPLAIN (or examine capture"
+    },
+    {
+     "id": "RB-003#4",
+     "kind": "runbook_excerpt",
+     "data_source": "simulated",
+     "source": "Runbook RB-003 \u201cSlow database queries and missing indexes\u201d, section \u201cMitigation (requires human approval)\u201d (fictional ShopKart documentation)",
+     "excerpt": "Mitigation recommends creating the missing index concurrently, or rolling back the release if index creation is not quick, and optionally adding caching. / Create the missing index concurrently (e.g., `CREATE INDEX CONCURRENTLY ... ON products (primary_category_id, popularity_score DESC)`). / If ind"
+    }
+   ],
+   "suspicious_inputs": [],
+   "warnings": [
+    "Runbook knowledge: Suggested check 4 changes a system; marked as requiring human approval"
+   ],
+   "agents": [
+    {
+     "agent": "log_analysis",
+     "status": "completed",
+     "reason": null,
+     "model": "openai/gpt-oss-120b",
+     "total_tokens": 2710,
+     "latency_seconds": 1.96,
+     "details": {
+      "retries": [],
+      "lines_sent": 16,
+      "lines_total": 16
+     }
+    },
+    {
+     "agent": "knowledge",
+     "status": "completed",
+     "reason": null,
+     "model": "openai/gpt-oss-120b",
+     "total_tokens": 2498,
+     "latency_seconds": 1.73,
+     "details": {
+      "retries": [],
+      "sources": [
+       {
+        "id": "RB-003#1",
+        "score": 0.793,
+        "runbook": "RB-003"
+       },
+       {
+        "id": "RB-003#6",
+        "score": 0.775,
+        "runbook": "RB-003"
+       },
+       {
+        "id": "RB-003#5",
+        "score": 0.76,
+        "runbook": "RB-003"
+       },
+       {
+        "id": "RB-003#2",
+        "score": 0.749,
+        "runbook": "RB-003"
+       },
+       {
+        "id": "RB-003#3",
+        "score": 0.737,
+        "runbook": "RB-003"
+       },
+       {
+        "id": "RB-003#4",
+        "score": 0.724,
+        "runbook": "RB-003"
+       }
+      ],
+      "best_score": 0.7931,
+      "knowledge_source": "Fictional ShopKart runbooks (simulated demo documentation)"
+     }
+    },
+    {
+     "agent": "diagnostic",
+     "status": "completed",
+     "reason": null,
+     "model": "openai/gpt-oss-120b",
+     "total_tokens": 5266,
+     "latency_seconds": 11.17,
+     "details": {
+      "retries": [
+       "rate_limited(wait 5.0s)"
+      ],
+      "tool_calls": [
+       {
+        "id": "T1",
+        "ok": true,
+        "tool": "get_recent_errors",
+        "error": null,
+        "arguments": {
+         "limit": 10,
+         "service": "catalog-db"
+        },
+        "elapsed_ms": 235.4,
+        "data_source": "simulated"
+       },
+       {
+        "id": "T2",
+        "ok": true,
+        "tool": "check_database_status",
+        "error": null,
+        "arguments": {
+         "service": "catalog-db"
+        },
+        "elapsed_ms": 12.1,
+        "data_source": "simulated"
+       }
+      ],
+      "tool_steps": 3,
+      "stop_reason": "model_finished",
+      "evidence_label": "SIMULATED: diagnostic results come from fictional ShopKart demo fixtures, not from real systems.",
+      "rejected_calls": []
+     }
+    },
+    {
+     "agent": "resolution",
+     "status": "completed",
+     "reason": null,
+     "model": "openai/gpt-oss-120b",
+     "total_tokens": 5366,
+     "latency_seconds": 36.68,
+     "details": {
+      "retries": [
+       "rate_limited(wait 34.0s)"
+      ],
+      "evidence_items_available": 22
+     }
+    }
+   ],
+   "route": [
+    "next: log_analysis (Inputs available and within budget.)",
+    "next: knowledge (Inputs available and within budget.)",
+    "next: diagnostic (Inputs available and within budget.)",
+    "next: resolution (All evidence-gathering agents are done.)"
+   ],
+   "usage": {
+    "input_tokens": 11973,
+    "output_tokens": 3867,
+    "total_tokens": 15840,
+    "llm_calls": 7,
+    "latency_seconds": 51.6
+   }
+  },
+  "error_message": null,
+  "created_at": "2026-12-25T13:09:23.673541Z"
+ },
+ "unknown-500-error": {
+  "id": "2ecc43c5-9b32-4b2d-8031-8ba239d0598b",
+  "description": "Some customers occasionally see 'Something went wrong' when opening an order details page. It is not reproducible on demand and seems to affect roughly 2% of requests. We are not sure when it started.",
+  "scenario_id": "unknown-500-error",
+  "status": "completed",
+  "approval_status": "pending",
+  "report": {
+   "report_version": 1,
+   "generated_by": "fallback",
+   "summary": "No combined analysis is available (The free LLM quota is temporarily used up. Please try again later.). Below are the individual agents' validated findings, unmerged.",
+   "data_notice": "Demo scenario: the incident, logs, runbooks and diagnostic results are fictional ShopKart data (simulated). They are not real production evidence.",
+   "evidence_sufficient": false,
+   "suggested_priority": null,
+   "confirmed_facts": [
+    {
+     "statement": "api-gateway logged an ERROR with upstream order-service responding 500 at 11:02:14.330Z",
+     "evidence_ids": [
+      "L1"
+     ]
+    },
+    {
+     "statement": "api-gateway logged an INFO for a successful GET /api/v1/orders/{id} with 200 status at 11:02:15.881Z",
+     "evidence_ids": [
+      "L2"
+     ]
+    },
+    {
+     "statement": "api-gateway logged an INFO for a successful GET /api/v1/orders/{id} with 200 status at 11:04:51.007Z",
+     "evidence_ids": [
+      "L3"
+     ]
+    },
+    {
+     "statement": "api-gateway logged an ERROR with upstream order-service responding 500 at 11:07:39.462Z",
+     "evidence_ids": [
+      "L4"
+     ]
+    },
+    {
+     "statement": "log-shipper warned that order-service log stream was delayed, last batch received at 09:41:00Z, citing agent restarting",
+     "evidence_ids": [
+      "L5"
+     ]
+    },
+    {
+     "statement": "api-gateway logged an ERROR with upstream order-service responding 500 at 11:11:26.115Z",
+     "evidence_ids": [
+      "L6"
+     ]
+    },
+    {
+     "statement": "api-gateway logged an INFO for a successful GET /api/v1/orders/{id} with 200 status at 11:12:03.540Z",
+     "evidence_ids": [
+      "L7"
+     ]
+    },
+    {
+     "statement": "api-gateway reported overall error_rate=2.1% for GET /api/v1/orders/{id} at 11:15:00.002Z",
+     "evidence_ids": [
+      "L8"
+     ]
+    }
+   ],
+   "hypotheses": [
+    {
+     "statement": "Intermittent failures in order-service are causing 500 responses, leading to the user\u2011visible error page.",
+     "confidence": "medium",
+     "evidence_ids": [
+      "L1",
+      "L4",
+      "L6",
+      "L8"
+     ]
+    },
+    {
+     "statement": "The log\u2011shipper agent restart may indicate a broader instability affecting order-service.",
+     "confidence": "low",
+     "evidence_ids": [
+      "L5"
+     ]
+    }
+   ],
+   "recommendations": [
+    {
+     "action": "Gather order-service application logs for the time window of the intermittent 500 errors, looking for stack traces or error messages.",
+     "rationale": "Suggested by the runbook excerpts cited.",
+     "requires_approval": false,
+     "evidence_ids": [
+      "RB-004#3"
+     ]
+    },
+    {
+     "action": "Compare the current 500 error rate to previous days to determine if this is a new issue.",
+     "rationale": "Suggested by the runbook excerpts cited.",
+     "requires_approval": false,
+     "evidence_ids": [
+      "RB-004#2"
+     ]
+    },
+    {
+     "action": "Assess how many endpoints or services are affected (e.g., only order details page vs. other order\u2011service endpoints).",
+     "rationale": "Suggested by the runbook excerpts cited.",
+     "requires_approval": false,
+     "evidence_ids": [
+      "RB-004#2"
+     ]
+    },
+    {
+     "action": "Review recent deploys, configuration changes, feature\u2011flag updates, and dependency incidents around the start time of errors.",
+     "rationale": "Suggested by the runbook excerpts cited.",
+     "requires_approval": false,
+     "evidence_ids": [
+      "RB-004#2"
+     ]
+    },
+    {
+     "action": "If order-service logs are missing or delayed, retrieve them directly from the host or log storage.",
+     "rationale": "Suggested by the runbook excerpts cited.",
+     "requires_approval": false,
+     "evidence_ids": [
+      "RB-004#5"
+     ]
+    },
+    {
+     "action": "Add temporary detailed error logging (including stack traces) to order-service for a short period to capture failing requests.",
+     "rationale": "Suggested by the runbook excerpts cited.",
+     "requires_approval": false,
+     "evidence_ids": [
+      "RB-004#5"
+     ]
+    },
+    {
+     "action": "Classify the incident as low severity (under 5% impact on a non\u2011critical path) and keep it open until a cause is identified.",
+     "rationale": "Suggested by the runbook excerpts cited.",
+     "requires_approval": false,
+     "evidence_ids": [
+      "RB-004#6"
+     ]
+    }
+   ],
+   "conflicts": [
+    {
+     "description": "Log analysis: Contradictory finding: evidence marked insufficient although a medium- or high-confidence hypothesis has supporting lines; review before relying on it",
+     "evidence_ids": []
+    }
+   ],
+   "missing_information": [
+    "Order-service internal error logs or stack traces for the 500 responses.",
+    "Health metrics (CPU, memory, latency) of order-service around the error times.",
+    "Recent deployments or configuration changes to order-service.",
+    "Correlation with downstream dependencies (e.g., database) during error windows."
+   ],
+   "evidence": [
+    {
+     "id": "L1",
+     "kind": "log_line",
+     "data_source": "simulated",
+     "source": "demo scenario logs",
+     "excerpt": "2026-12-21T11:02:14.330Z ERROR api-gateway   [trace=5b10e9c2] upstream order-service responded 500 after 212ms route=GET /api/v1/orders/{id}"
+    },
+    {
+     "id": "L2",
+     "kind": "log_line",
+     "data_source": "simulated",
+     "source": "demo scenario logs",
+     "excerpt": "2026-12-21T11:02:15.881Z INFO  api-gateway   [trace=9e44f0a1] GET /api/v1/orders/{id} 200 in 96ms"
+    },
+    {
+     "id": "L3",
+     "kind": "log_line",
+     "data_source": "simulated",
+     "source": "demo scenario logs",
+     "excerpt": "2026-12-21T11:04:51.007Z INFO  api-gateway   [trace=20dd71b8] GET /api/v1/orders/{id} 200 in 88ms"
+    },
+    {
+     "id": "L4",
+     "kind": "log_line",
+     "data_source": "simulated",
+     "source": "demo scenario logs",
+     "excerpt": "2026-12-21T11:07:39.462Z ERROR api-gateway   [trace=e8a3c5d0] upstream order-service responded 500 after 187ms route=GET /api/v1/orders/{id}"
+    },
+    {
+     "id": "L5",
+     "kind": "log_line",
+     "data_source": "simulated",
+     "source": "demo scenario logs",
+     "excerpt": "2026-12-21T11:09:00.000Z WARN  log-shipper   order-service log stream delayed: last batch received 2026-12-21T09:41:00Z (agent restarting)"
+    },
+    {
+     "id": "L6",
+     "kind": "log_line",
+     "data_source": "simulated",
+     "source": "demo scenario logs",
+     "excerpt": "2026-12-21T11:11:26.115Z ERROR api-gateway   [trace=0c7f12ab] upstream order-service responded 500 after 240ms route=GET /api/v1/orders/{id}"
+    },
+    {
+     "id": "L7",
+     "kind": "log_line",
+     "data_source": "simulated",
+     "source": "demo scenario logs",
+     "excerpt": "2026-12-21T11:12:03.540Z INFO  api-gateway   [trace=7a6b9d3e] GET /api/v1/orders/{id} 200 in 102ms"
+    },
+    {
+     "id": "L8",
+     "kind": "log_line",
+     "data_source": "simulated",
+     "source": "demo scenario logs",
+     "excerpt": "2026-12-21T11:15:00.002Z INFO  api-gateway   stats: GET /api/v1/orders/{id} error_rate=2.1% p95=230ms rpm=410"
+    },
+    {
+     "id": "RB-004#3",
+     "kind": "runbook_excerpt",
+     "data_source": "simulated",
+     "source": "Runbook RB-004 \u201cGeneric HTTP 5xx error triage\u201d, section \u201cEvidence to collect before concluding\u201d (fictional ShopKart documentation)",
+     "excerpt": "Collect application logs from the failing service (order-service), including stack traces, to understand the root cause. / Gather order-service application logs for the time window of the intermittent 500 errors, looking for stack traces or error messages."
+    },
+    {
+     "id": "RB-004#2",
+     "kind": "runbook_excerpt",
+     "data_source": "simulated",
+     "source": "Runbook RB-004 \u201cGeneric HTTP 5xx error triage\u201d, section \u201cFirst questions\u201d (fictional ShopKart documentation)",
+     "excerpt": "Ask if the error is new, how widespread it is, and what changed (deploys, config, dependencies). / Compare the current 500 error rate to previous days to determine if this is a new issue. / Assess how many endpoints or services are affected (e.g., only order details page vs. other order\u2011service endp"
+    },
+    {
+     "id": "RB-004#5",
+     "kind": "runbook_excerpt",
+     "data_source": "simulated",
+     "source": "Runbook RB-004 \u201cGeneric HTTP 5xx error triage\u201d, section \u201cNext steps when evidence is insufficient\u201d (fictional ShopKart documentation)",
+     "excerpt": "If evidence is insufficient, restore or fetch the failing service's logs, attempt reproduction, and add temporary error logging with stack traces. / If order-service logs are missing or delayed, retrieve them directly from the host or log storage. / Add temporary detailed error logging (including st"
+    },
+    {
+     "id": "RB-004#6",
+     "kind": "runbook_excerpt",
+     "data_source": "simulated",
+     "source": "Runbook RB-004 \u201cGeneric HTTP 5xx error triage\u201d, section \u201cEscalation\u201d (fictional ShopKart documentation)",
+     "excerpt": "Intermittent errors affecting under 5% of requests on a non\u2011critical path are usually low severity. / Classify the incident as low severity (under 5% impact on a non\u2011critical path) and keep it open until a cause is identified."
+    }
+   ],
+   "suspicious_inputs": [],
+   "warnings": [
+    "Log analysis: Contradictory finding: evidence marked insufficient although a medium- or high-confidence hypothesis has supporting lines; review before relying on it",
+    "Resolution: fallback report used (The free LLM quota is temporarily used up. Please try again later.)."
+   ],
+   "agents": [
+    {
+     "agent": "log_analysis",
+     "status": "completed",
+     "reason": null,
+     "model": "openai/gpt-oss-120b",
+     "total_tokens": 2082,
+     "latency_seconds": 15.82,
+     "details": {
+      "retries": [
+       "rate_limited(wait 14.0s)"
+      ],
+      "lines_sent": 8,
+      "lines_total": 8
+     }
+    },
+    {
+     "agent": "knowledge",
+     "status": "completed",
+     "reason": null,
+     "model": "openai/gpt-oss-120b",
+     "total_tokens": 2593,
+     "latency_seconds": 18.0,
+     "details": {
+      "retries": [
+       "rate_limited(wait 15.0s)",
+       "rate_limited(wait 1.0s)"
+      ],
+      "sources": [
+       {
+        "id": "RB-004#3",
+        "score": 0.746,
+        "runbook": "RB-004"
+       },
+       {
+        "id": "RB-004#4",
+        "score": 0.743,
+        "runbook": "RB-004"
+       },
+       {
+        "id": "RB-004#2",
+        "score": 0.734,
+        "runbook": "RB-004"
+       },
+       {
+        "id": "RB-004#6",
+        "score": 0.715,
+        "runbook": "RB-004"
+       },
+       {
+        "id": "RB-004#5",
+        "score": 0.711,
+        "runbook": "RB-004"
+       },
+       {
+        "id": "RB-003#1",
+        "score": 0.708,
+        "runbook": "RB-003"
+       },
+       {
+        "id": "RB-004#1",
+        "score": 0.663,
+        "runbook": "RB-004"
+       }
+      ],
+      "best_score": 0.7458,
+      "knowledge_source": "Fictional ShopKart runbooks (simulated demo documentation)"
+     }
+    },
+    {
+     "agent": "diagnostic",
+     "status": "failed",
+     "reason": "The free LLM quota is temporarily used up. Please try again later.",
+     "model": "openai/gpt-oss-120b",
+     "total_tokens": 1684,
+     "latency_seconds": 14.47,
+     "details": {
+      "retries": [
+       "rate_limited(wait 5.0s)",
+       "rate_limited(wait 5.0s)"
+      ],
+      "tool_calls": [
+       {
+        "id": "T1",
+        "ok": true,
+        "tool": "get_recent_errors",
+        "error": null,
+        "arguments": {
+         "limit": 10,
+         "service": "order-service"
+        },
+        "elapsed_ms": 14.8,
+        "data_source": "simulated"
+       },
+       {
+        "id": "T2",
+        "ok": true,
+        "tool": "check_api_health",
+        "error": null,
+        "arguments": {
+         "service": "order-service"
+        },
+        "elapsed_ms": 5.1,
+        "data_source": "simulated"
+       }
+      ],
+      "tool_steps": 2,
+      "stop_reason": "step_limit",
+      "evidence_label": "SIMULATED: diagnostic results come from fictional ShopKart demo fixtures, not from real systems.",
+      "rejected_calls": []
+     }
+    },
+    {
+     "agent": "resolution",
+     "status": "fallback",
+     "reason": "The free LLM quota is temporarily used up. Please try again later.",
+     "model": "openai/gpt-oss-120b",
+     "total_tokens": 0,
+     "latency_seconds": 0.0,
+     "details": {
+      "retries": [],
+      "evidence_items_available": 16
+     }
+    }
+   ],
+   "route": [
+    "next: log_analysis (Inputs available and within budget.)",
+    "next: knowledge (Inputs available and within budget.)",
+    "next: diagnostic (Inputs available and within budget.)",
+    "next: resolution (All evidence-gathering agents are done.)"
+   ],
+   "usage": {
+    "input_tokens": 4466,
+    "output_tokens": 1893,
+    "total_tokens": 6359,
+    "llm_calls": 4,
+    "latency_seconds": 48.42
+   }
+  },
+  "error_message": null,
+  "created_at": "2026-12-25T13:10:17.528621Z"
+ }
+}

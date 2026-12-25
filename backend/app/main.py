@@ -10,6 +10,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.api.routes import auth, controlled, demo, health, investigations
+from app.core.body_limit import BodySizeLimitMiddleware
 from app.core.config import get_settings
 from app.core.csrf import CSRFMiddleware
 
@@ -29,6 +30,7 @@ def create_app() -> FastAPI:
     settings = get_settings()
     app = FastAPI(title=settings.app_name, version=settings.app_version, lifespan=lifespan)
     app.add_middleware(CSRFMiddleware)
+    app.add_middleware(BodySizeLimitMiddleware)  # added last = runs first: rejects huge bodies before anything else
     app.include_router(health.router)
     app.include_router(auth.router)
     app.include_router(demo.router)
