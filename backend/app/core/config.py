@@ -16,6 +16,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 # The absolute path means it works no matter which folder you run commands from.
 # In deployment there is no .env file; real environment variables are used instead.
 ROOT_ENV_FILE = Path(__file__).resolve().parents[3] / ".env"
+BACKEND_DIR = Path(__file__).resolve().parents[2]
 
 
 class Settings(BaseSettings):
@@ -49,6 +50,14 @@ class Settings(BaseSettings):
     llm_max_output_tokens: int = 2048  # includes the model's hidden reasoning tokens
     llm_reasoning_effort: str = "low"  # low = fewer reasoning tokens = less free quota used
     llm_log_token_budget: int = 2000  # max estimated tokens of log lines sent per analysis
+
+    # --- RAG (Phase 5): local embeddings + embedded Qdrant, all free and in-process ---
+    embedding_model: str = "BAAI/bge-small-en-v1.5"  # 384-dim, ~67 MB ONNX, MIT licence
+    embedding_cache_dir: str = str(BACKEND_DIR / ".cache" / "fastembed")
+    qdrant_path: str = ":memory:"  # ":memory:" = rebuilt from the runbooks at startup; or a folder path
+    rag_top_k: int = 6  # ~6 x 450 chars of excerpts, about 700 prompt tokens
+    rag_min_score: float = 0.60  # below = "not relevant"; calibrated: relevant top hits 0.70-0.83, off-topic <= 0.58
+    rag_warmup_on_startup: bool = False  # True in production: load model + index before serving
 
     @field_validator("groq_api_key", mode="before")
     @classmethod

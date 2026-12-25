@@ -79,3 +79,27 @@ def client(engine: Engine, db: Session) -> Iterator[TestClient]:
     app.dependency_overrides.clear()
     limiter.reset()
 
+
+
+# ---------- RAG (Phase 5): real FastEmbed model, loaded once per test session ----------
+
+
+@pytest.fixture(scope="session")
+def embedder():
+    from app.rag.embeddings import FastEmbedEmbedder
+
+    e = FastEmbedEmbedder()
+    e.load()
+    return e
+
+
+@pytest.fixture(scope="session")
+def kb(embedder):
+    """In-memory knowledge base with the five real ShopKart runbooks."""
+    from qdrant_client import QdrantClient
+
+    from app.rag.store import KnowledgeBase
+
+    base = KnowledgeBase(QdrantClient(location=":memory:"), embedder)
+    base.ingest()
+    return base

@@ -48,3 +48,36 @@ class LogAnalysis(_Strict):
     missing_information: list[str]
     suspicious_lines: list[SuspiciousLine]
     evidence_sufficient: bool
+
+
+# ---------- Knowledge Agent (Phase 5) ----------
+
+
+class KnowledgeFinding(_Strict):
+    """What the runbooks say that is relevant to this incident, with excerpt citations."""
+
+    statement: str
+    source_ids: list[str]
+
+
+class SuggestedCheck(_Strict):
+    """A diagnostic step or mitigation taken from the runbooks. Never executed automatically."""
+
+    step: str
+    requires_approval: bool  # true for anything that changes a system (rollback, restart, config)
+    source_ids: list[str]
+
+
+class SuspiciousPassage(_Strict):
+    """A retrieved excerpt that tries to instruct the AI (possible prompt injection)."""
+
+    source_id: str
+    reason: str
+
+
+class KnowledgeAnalysis(_Strict):
+    summary: str
+    findings: list[KnowledgeFinding]
+    suggested_checks: list[SuggestedCheck]
+    suspicious_passages: list[SuspiciousPassage]
+    evidence_sufficient: bool

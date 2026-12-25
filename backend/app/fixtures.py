@@ -152,6 +152,11 @@ def _parse_runbook(path: Path) -> Runbook:
     )
 
 
+def load_runbook_file(path: Path) -> Runbook:
+    """Parse one runbook file (used for evaluation fixtures outside data/runbooks/)."""
+    return _parse_runbook(path)
+
+
 def list_runbooks() -> list[Runbook]:
     return [_parse_runbook(p) for p in sorted(RUNBOOKS_DIR.glob("*.md"))]
 
