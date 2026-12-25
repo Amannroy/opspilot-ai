@@ -37,6 +37,7 @@ from app.agents.resolution_agent import (
     data_notice,
     detect_conflicts,
     fallback_draft,
+    merge_conflicts,
     normalise_id,
     run_resolution_agent,
 )
@@ -190,9 +191,8 @@ def _assemble_report(
     else:
         draft, generated_by = fallback_draft(log, knowledge, diagnostic, catalog, result.reason or "synthesis unavailable"), "fallback"
 
-    # Deterministic conflicts first, then the model's own (without duplicates).
-    seen = {c.description for c in conflicts}
-    all_conflicts = conflicts + [c for c in draft.conflicts if c.description not in seen]
+    # Deterministic conflicts first, then the model's own minus rephrasings of ones already listed.
+    all_conflicts, duplicate_conflicts = merge_conflicts(conflicts, draft.conflicts)
 
     cited: list[str] = []
     for item in [*draft.confirmed_facts, *draft.hypotheses, *draft.recommendations, *all_conflicts]:
@@ -206,6 +206,7 @@ def _assemble_report(
         if r is not None:
             warnings += [f"{name}: {w}" for w in [*r.citation_issues, *r.consistency_warnings]]
     warnings += [f"Resolution: {w}" for w in result.warnings]
+    warnings += [f"Resolution: removed a conflict that repeats one already listed: {d[:160]!r}" for d in duplicate_conflicts]
     if generated_by == "fallback":
         warnings.append(f"Resolution: fallback report used ({result.reason}).")
 

@@ -155,3 +155,30 @@ def test_invalid_status_value_is_rejected_by_database(db):
     with pytest.raises(IntegrityError):
         db.execute(text("UPDATE investigations SET status = 'hacked'"))
         db.commit()
+
+
+# ---------- Additive upgrade of an older (Phase 7) database ----------
+
+
+def test_create_tables_upgrades_a_phase7_database_and_is_idempotent(engine):
+    """A local database from before Phase 8 lacks the approval columns and rules; create_tables adds
+    them without dropping data, and running it again changes nothing."""
+    from sqlalchemy import text
+
+    from app.db.init_db import create_tables
+
+    phase8_checks = ["ck_investigations_approval_requires_completed", "ck_investigations_decided_at_matches_decision",
+                     "ck_investigations_reason_only_when_rejected", "ck_tickets_ai_suggested_priority"]
+    with engine.begin() as conn:  # turn the test schema back into the Phase 7 shape
+        for name in phase8_checks:
+            table = name.split("_")[1]
+            conn.execute(text(f"ALTER TABLE {table} DROP CONSTRAINT {name}"))
+        conn.execute(text("ALTER TABLE investigations DROP COLUMN decided_at, DROP COLUMN rejection_reason"))
+        conn.execute(text("ALTER TABLE tickets DROP COLUMN ai_suggested_priority, DROP COLUMN is_demo"))
+    create_tables(engine)
+    create_tables(engine)
+    inspector = inspect(engine)
+    assert {"decided_at", "rejection_reason"} <= {c["name"] for c in inspector.get_columns("investigations")}
+    assert {"ai_suggested_priority", "is_demo"} <= {c["name"] for c in inspector.get_columns("tickets")}
+    checks = {c["name"] for t in ("investigations", "tickets") for c in inspector.get_check_constraints(t)}
+    assert set(phase8_checks) <= checks

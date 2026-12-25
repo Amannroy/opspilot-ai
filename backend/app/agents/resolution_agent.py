@@ -34,6 +34,7 @@ from app.agents.log_agent import LogAgentResult
 from app.agents.schemas import Recommendation, ReportConflict, ReportFact, ReportHypothesis, ResolutionDraft
 from app.llm.base import LLMClient, LLMError
 from app.safety.approval import changes_a_system
+from app.safety.injection import instruction_like_signals
 from app.safety.redaction import redact
 from app.safety.untrusted import UNTRUSTED_DATA_RULES, wrap_untrusted
 from app.schemas.report import EvidenceRef
@@ -145,6 +146,12 @@ def build_catalog(
         cited += [i for h in log.analysis.hypotheses for i in h.supporting_line_ids]
         label = "demo scenario logs" if prepared.data_source == "simulated" else "uploaded logs"
         for line_id in dict.fromkeys(cited):
+            # Same heuristic tripwire as for runbooks and tool results: a cited line that reads like
+            # instructions to an AI is not citable evidence, even if the model did not flag it.
+            signals = instruction_like_signals(lines[line_id].text) if line_id in lines else []
+            if signals and line_id not in flagged:
+                flagged.add(line_id)
+                catalog.suspicious.append(f"Log line {line_id}: Heuristic check: {', '.join(signals)}")
             if line_id in lines and line_id not in flagged:
                 catalog.items[line_id] = EvidenceRef(
                     id=line_id, kind="log_line", data_source=prepared.data_source, source=label,
@@ -276,6 +283,51 @@ def detect_conflicts(
             if "contradict" in warning.lower():
                 conflicts.append(ReportConflict(description=f"{name}: {warning}", evidence_ids=[]))
     return conflicts
+
+
+_WORD = re.compile(r"[a-z0-9/]+")
+_STOPWORDS = frozenset(
+    "the a an and or but of to in on for by with as at is are was were be been it its this that these those "
+    "while although despite did not no has have had than then also some many any".split()
+)
+DUPLICATE_OVERLAP = 0.5  # calibrated on real run-1 rephrasings (0.5-0.86); unrelated conflicts scored ~0
+
+
+def _content_words(text: str) -> set[str]:
+    return {w for w in _WORD.findall(text.lower().replace("\u2011", "-").replace("-", " ")) if len(w) > 2 and w not in _STOPWORDS}
+
+
+_SOURCES = {"log": re.compile(r"(?i)\blogs?\b"), "knowledge": re.compile(r"(?i)\b(runbooks?|knowledge)\b"),
+            "diagnostic": re.compile(r"(?i)\b(diagnostics?|tools?)\b")}
+
+
+def _sources(text: str) -> set[str]:
+    return {name for name, pattern in _SOURCES.items() if pattern.search(text)}
+
+
+def is_near_duplicate(candidate: str, kept: str) -> bool:
+    """True when `candidate` only repeats `kept`: it names no agent that `kept` does not name (a
+    log-vs-runbook disagreement is new information next to a log-vs-diagnostic one), and most content
+    words of the shorter text also appear in the other (overlap coefficient)."""
+    if not _sources(candidate) <= _sources(kept):
+        return False
+    wa, wb = _content_words(candidate), _content_words(kept)
+    if not wa or not wb:
+        return candidate.strip().lower() == kept.strip().lower()
+    return len(wa & wb) / min(len(wa), len(wb)) >= DUPLICATE_OVERLAP
+
+
+def merge_conflicts(detected: list[ReportConflict], model: list[ReportConflict]) -> tuple[list[ReportConflict], list[str]]:
+    """OpsPilot's own conflicts first, then the model's conflicts that are not rephrasings of one already
+    listed. Returns the merged list and the dropped descriptions (reported as warnings, never silently lost)."""
+    merged = list(detected)
+    dropped: list[str] = []
+    for conflict in model:
+        if any(is_near_duplicate(conflict.description, kept.description) for kept in merged):
+            dropped.append(conflict.description)
+        else:
+            merged.append(conflict)
+    return merged, dropped
 
 
 # ---------- Post-processing ----------

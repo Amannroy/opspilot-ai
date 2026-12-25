@@ -5,7 +5,8 @@ background thread of this same process (no queue, no extra service). A full inve
 takes about 1-3 minutes on the Groq free plan (per-minute token limit), longer than the
 120 s proxy timeout of the hosting setup, so the client polls GET /investigations/{id}.
 
-Approving and rejecting are added in Phase 8.
+Approving creates an incident ticket RECORD (exactly one, see services/approvals.py);
+rejecting records the reason and keeps the report. Neither executes any recommended action.
 """
 
 import uuid
@@ -19,7 +20,8 @@ from app.db.models import Investigation
 from app.db.session import get_db, get_session_factory
 from app.llm.base import LLMConfigError
 from app.safety.validation import MAX_LOG_BYTES, validate_upload_metadata
-from app.schemas.investigation import InvestigationPublic
+from app.schemas.investigation import ApproveRequest, InvestigationPublic, RejectRequest
+from app.services.approvals import approve_investigation, reject_investigation
 from app.services.access import get_owned_investigation, list_owned_investigations
 from app.services.input_preparation import prepare_investigation_input
 from app.services.investigations import (
@@ -114,3 +116,25 @@ def get_investigation(
 ) -> Investigation:
     fail_stale_investigations(db)
     return get_owned_investigation(db, principal, investigation_id)
+
+
+@router.post("/{investigation_id}/approve", response_model=InvestigationPublic)
+def approve(
+    investigation_id: uuid.UUID,
+    body: ApproveRequest | None = None,
+    principal: Principal = Depends(require_principal),
+    db: Session = Depends(get_db),
+) -> Investigation:
+    """Human approval: creates one incident ticket (idempotent). Priority defaults to the AI suggestion."""
+    return approve_investigation(db, principal, investigation_id, body.priority if body else None)
+
+
+@router.post("/{investigation_id}/reject", response_model=InvestigationPublic)
+def reject(
+    investigation_id: uuid.UUID,
+    body: RejectRequest,
+    principal: Principal = Depends(require_principal),
+    db: Session = Depends(get_db),
+) -> Investigation:
+    """Human rejection with a reason. The report is kept; no ticket is created."""
+    return reject_investigation(db, principal, investigation_id, body.reason)
