@@ -141,3 +141,32 @@ def test_investigation_starts_while_the_worst_case_still_fits(client, db, runner
     client.post("/auth/guest", headers=csrf(client))
     response = client.post("/investigations", data={"scenario_id": "payment-db-pool-exhaustion"}, headers=csrf(client))
     assert response.status_code == 202
+
+
+# ---------- Cooldown after a provider rate limit (daily limits carry long retry-after values) ----------
+
+def test_cooldown_follows_a_long_provider_retry_after_capped_at_one_hour():
+    from app.llm.budget import MAX_RATE_LIMIT_COOLDOWN_SECONDS, RATE_LIMIT_COOLDOWN_SECONDS, cooldown_for
+
+    assert cooldown_for(None) == RATE_LIMIT_COOLDOWN_SECONDS
+    assert cooldown_for(3.0) == RATE_LIMIT_COOLDOWN_SECONDS  # short waits keep the 60 s minimum
+    assert cooldown_for(1200.0) == 1200.0
+    assert cooldown_for(86_400.0) == MAX_RATE_LIMIT_COOLDOWN_SECONDS
+
+
+def test_daily_limit_refusal_sets_a_long_cooldown():
+    error = failure(LLMRateLimitedError, 1, ("rate_limited",))
+    error.retry_after = 1800.0
+    llm, _ = budgeted(error)
+    with pytest.raises(LLMRateLimitedError):
+        llm.structured(None, MESSAGES)
+    assert 1790 < quota_guard.cooldown_remaining() <= 1800
+
+
+def test_long_cooldown_is_explained_honestly_to_the_user(client, runner):
+    quota_guard.note_rate_limited(1800.0)
+    client.post("/auth/guest", headers=csrf(client))
+    response = client.post("/investigations", data={"scenario_id": "payment-db-pool-exhaustion"}, headers=csrf(client))
+    assert response.status_code == 503
+    assert response.json()["detail"] == "The free AI quota is temporarily used up. Please try again in about 30 minutes."
+    assert 1790 < int(response.headers["Retry-After"]) <= 1801

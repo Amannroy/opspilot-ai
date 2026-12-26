@@ -72,6 +72,7 @@ class LLMError(Exception):
 
     attempts: int = 1  # provider requests sent before failing (set by the real client)
     retry_reasons: tuple[str, ...] = ()  # one entry per attempt, e.g. ("rate_limited(...)", "failed")
+    retry_after: float | None = None  # provider's retry-after on a final rate limit (daily limits: hours)
 
 
 class LLMConfigError(LLMError):

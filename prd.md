@@ -158,3 +158,10 @@ Implement only the explicitly approved phase. Before editing, explain plan, file
 - CI (GitHub Actions, no real LLM): backend tests with PostgreSQL, offline evaluation, frontend lint/types/build/Playwright, pip-audit, npm audit, gitleaks, Docker build + Trivy + production-settings smoke test. Render deploys only when checks pass; main changes only through pull requests.
 - Hosting (verified 2026-12-26): Vercel Hobby + Render Free (512 MB, 0.1 CPU) + Neon Free + Groq free; rehearsal at 0.1 CPU: ~2 min cold start, investigation ~1 min with all four agents, peak 428 MB.
 - Details, measurements and the deployment runbook: docs/technical/phase10-deployment-cicd.md.
+
+### 23.x Production audit (2026-12-26)
+- Live: frontend https://opspilot-ai-pi.vercel.app (Vercel Hobby), backend on Render Free, Neon Free.
+- Audit score 89/100 (docs/technical/phase10-production-audit.md). Fixed through PRs: API docs public via the proxy (now disabled in production), a colour-only inline link (accessibility), and a 60 s cooldown after daily-limit refusals (now follows the provider's retry-after, capped at 1 h).
+- Measured: cold start 43.8 s through the proxy; investigation 44–46 s; data persists across restarts.
+- Decision to recommend: a separate Groq organization for production (local testing exhausted the shared daily quota during the audit).
+

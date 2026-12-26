@@ -132,7 +132,9 @@ class GroqLLMClient:
                 except groq.RateLimitError as error:
                     wait = _retry_after_seconds(error) or BACKOFF_SECONDS[min(attempt, len(BACKOFF_SECONDS)) - 1]
                     if last_attempt or wait > self._max_rate_limit_wait:
-                        raise LLMRateLimitedError("The free LLM quota is temporarily used up. Please try again later.") from None
+                        limited = LLMRateLimitedError("The free LLM quota is temporarily used up. Please try again later.")
+                        limited.retry_after = _retry_after_seconds(error)  # None when the provider gave none
+                        raise limited from None
                     retry(f"rate_limited(wait {wait:.1f}s)")
                     self._sleep(wait)
                     continue
