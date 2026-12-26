@@ -79,6 +79,13 @@ def test_rate_limit_with_long_wait_fails_fast(client):
     assert client.calls == 1 and client.sleeps == []
 
 
+def test_final_rate_limit_carries_the_provider_retry_after(client):
+    client.script(status_error(groq.RateLimitError, 429, headers={"retry-after": "5400"}))
+    with pytest.raises(LLMRateLimitedError) as limited:
+        client.structured(LogAnalysis, MESSAGES)
+    assert limited.value.retry_after == 5400.0 and client.sleeps == []  # not waited for: far above the maximum
+
+
 def test_repeated_rate_limits_stop_after_max_attempts(client):
     client.script(*[status_error(groq.RateLimitError, 429, headers={"retry-after": "1"})] * 3)
     with pytest.raises(LLMRateLimitedError):

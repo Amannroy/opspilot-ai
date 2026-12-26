@@ -259,5 +259,11 @@ test("rate limiting by real client IP, even with spoofed X-Forwarded-For and X-O
 
 test.afterAll(async () => {
   save("audit-summary", audit);
+  // For the persistence check after a restart (cold start): the synthetic guest's session and the
+  // investigation id. Written only to the private audit folder; never committed.
+  if (OUT && ownerContext && paymentId) {
+    await ownerContext.storageState({ path: `${OUT}/owner-state.json` });
+    save("owner-investigation", { id: paymentId });
+  }
   await ownerContext?.close();
 });

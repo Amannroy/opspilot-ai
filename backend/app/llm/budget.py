@@ -20,6 +20,14 @@ from langchain_core.messages import BaseMessage
 from app.llm.base import LLMClient, LLMError, LLMRateLimitedError, StructuredResponse, T, ToolStepResponse
 
 RATE_LIMIT_COOLDOWN_SECONDS = 60.0
+# A daily-limit refusal carries a retry-after of minutes to hours. The cooldown follows it (capped),
+# so new investigations are refused up front instead of each one burning calls into a fallback
+# report (observed in the production audit when the Groq organization's daily requests ran out).
+MAX_RATE_LIMIT_COOLDOWN_SECONDS = 3600.0
+
+
+def cooldown_for(retry_after: float | None) -> float:
+    return min(MAX_RATE_LIMIT_COOLDOWN_SECONDS, max(RATE_LIMIT_COOLDOWN_SECONDS, retry_after or 0.0))
 
 
 class LLMBudgetExceededError(LLMError):
@@ -116,7 +124,7 @@ class BudgetedLLM:
             response = invoke()
         except LLMError as error:
             if isinstance(error, LLMRateLimitedError):
-                quota_guard.note_rate_limited()
+                quota_guard.note_rate_limited(cooldown_for(error.retry_after))
             self._charge(error.attempts, _unreported_attempt_tokens(error.retry_reasons, per_attempt))
             raise
         usage = response.usage

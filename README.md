@@ -5,6 +5,10 @@ logs, search troubleshooting runbooks, run read-only diagnostic tools and draft 
 in which every claim cites its evidence. A human then approves (creating a ticket) or rejects it.
 OpsPilot never executes a fix.
 
+**Live demo:** https://opspilot-ai-pi.vercel.app (click "Try the demo", no sign-up). It runs on free
+plans: after 15 idle minutes the backend sleeps and the first request takes about 45 s, and the
+free AI quota allows roughly a dozen investigations a day.
+
 The demo uses **ShopKart, a fictional e-commerce company**: its incidents, logs, metrics and
 runbooks are simulated, and the UI labels them as such. Registered users can also investigate
 their own incidents by uploading a TXT log (secrets are redacted before anything reaches the LLM).
@@ -88,6 +92,8 @@ Variable names only; values live in the hosting dashboards, never in Git.
 | Frontend (Vercel) | `BACKEND_URL`, `TRUSTED_PROXY_SECRET` (same value as the backend) |
 
 See [docs/technical/phase10-deployment-cicd.md](docs/technical/phase10-deployment-cicd.md) for the deployment runbook.
+The audit of the live deployment (results, score, bugs found and fixed) is in
+[docs/technical/phase10-production-audit.md](docs/technical/phase10-production-audit.md).
 
 ## Security highlights
 

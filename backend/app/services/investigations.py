@@ -15,6 +15,7 @@ stale sweep (on startup and on every read) marks rows older than the deadline + 
 """
 
 import logging
+import math
 import threading
 import time
 import uuid
@@ -89,9 +90,10 @@ def check_quotas(db: Session, principal: Principal) -> None:
     since = datetime.now(UTC) - timedelta(hours=24)
     cooldown = quota_guard.cooldown_remaining()
     if cooldown > 0:
+        wait = "in a minute" if cooldown <= 90 else f"in about {math.ceil(cooldown / 60)} minutes"
         raise HTTPException(
             status.HTTP_503_SERVICE_UNAVAILABLE,
-            "The free AI quota is temporarily used up. Please try again in a minute.",
+            f"The free AI quota is temporarily used up. Please try again {wait}.",
             headers={"Retry-After": str(int(cooldown) + 1)},
         )
     if principal.is_guest:
