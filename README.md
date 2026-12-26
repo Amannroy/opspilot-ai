@@ -110,3 +110,7 @@ See [docs/technical/phase10-deployment-cicd.md](docs/technical/phase10-deploymen
 - [docs/technical](docs/technical): detailed write-ups per phase
 - [docs/evaluation](docs/evaluation/README.md): real and offline evaluation results
 - [docs/screenshots](docs/screenshots/phase9): UI screenshots
+
+## License
+
+[MIT](LICENSE). The ShopKart company, its incidents, logs, metrics and runbooks are fictional demo data written for this project.
