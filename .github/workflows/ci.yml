@@ -149,7 +149,9 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Container vulnerability scan (Trivy; fails on fixable HIGH/CRITICAL)
-        uses: aquasecurity/trivy-action@0.28.0
+        # Pinned to the full commit SHA of release v0.36.0 (verified signature), not a movable tag:
+        # a scanner runs with access to the code, so its version must not change underneath CI.
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: opspilot-backend:ci
           severity: HIGH,CRITICAL

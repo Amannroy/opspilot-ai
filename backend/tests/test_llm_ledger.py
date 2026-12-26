@@ -13,8 +13,10 @@ from app.llm import ledger
 from app.llm.base import LLMRateLimitedError, LLMUnavailableError, StructuredResponse, TokenUsage
 from app.llm.budget import BudgetedLLM, LLMBudgetExceededError, _estimated_attempt_tokens, quota_guard
 from tests.helpers import csrf
+from tests.test_investigations_api import runner  # noqa: F401 - fixture: mock LLM, test DB, fresh slot
 
 MESSAGES = [HumanMessage("x" * 400)]  # ~100 prompt tokens
+QUOTA_REFUSAL = "Today's free AI quota is nearly used up. Please try again later."
 
 
 class FakeLLM:
@@ -110,20 +112,32 @@ def test_ledger_counts_only_the_last_24_hours(db, engine):
     assert ledger.usage_last_24h(db) == (7, 13_000)
 
 
-def test_investigation_refused_when_its_worst_case_would_exceed_the_daily_tokens(client, db):
+def test_investigation_refused_when_its_worst_case_would_exceed_the_daily_tokens(client, db, runner):
     settings = get_settings()
     db.add(LLMUsage(requests=1, tokens=settings.llm_daily_token_limit - ledger.worst_case_tokens() + 1))
     db.commit()
     client.post("/auth/guest", headers=csrf(client))
     response = client.post("/investigations", data={"scenario_id": "payment-db-pool-exhaustion"}, headers=csrf(client))
     assert response.status_code == 503 and response.headers["Retry-After"] == "3600"
-    assert "quota" in response.json()["detail"]
+    assert response.json()["detail"] == QUOTA_REFUSAL
 
 
-def test_investigation_refused_when_its_worst_case_would_exceed_the_daily_requests(client, db):
+def test_investigation_refused_when_its_worst_case_would_exceed_the_daily_requests(client, db, runner):
     settings = get_settings()
     db.add(LLMUsage(requests=settings.llm_daily_request_limit - ledger.worst_case_requests() + 1, tokens=0))
     db.commit()
     client.post("/auth/guest", headers=csrf(client))
     response = client.post("/investigations", data={"scenario_id": "payment-db-pool-exhaustion"}, headers=csrf(client))
-    assert response.status_code == 503
+    assert response.status_code == 503 and response.json()["detail"] == QUOTA_REFUSAL
+
+
+def test_investigation_starts_while_the_worst_case_still_fits(client, db, runner):
+    """The control case: just under the line, the same request is accepted (so the refusals above
+    are caused by the ledger, not by anything else)."""
+    settings = get_settings()
+    db.add(LLMUsage(requests=settings.llm_daily_request_limit - ledger.worst_case_requests(),
+                    tokens=settings.llm_daily_token_limit - ledger.worst_case_tokens()))
+    db.commit()
+    client.post("/auth/guest", headers=csrf(client))
+    response = client.post("/investigations", data={"scenario_id": "payment-db-pool-exhaustion"}, headers=csrf(client))
+    assert response.status_code == 202
