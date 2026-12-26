@@ -4,6 +4,11 @@ Relationships:
     User 1 ──< many Investigations        (a registered user owns their investigations)
     Guest session 1 ──< many Investigations (guests are identified by a random session id)
     Investigation 1 ── 0..1 Ticket         (at most one ticket, enforced by a UNIQUE constraint)
+
+Approval states (Phase 8), also enforced by CHECK constraints so no code path can break them:
+    pending ──approve──> approved   (only if status = completed; creates exactly one ticket)
+    pending ──reject───> rejected   (needs a reason; the report is kept)
+    approved and rejected are final. decided_at is set exactly when the state leaves pending.
 """
 
 import uuid
@@ -11,7 +16,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import CheckConstraint, DateTime, Enum, ForeignKey, String, Text, func
+from sqlalchemy import Boolean, CheckConstraint, DateTime, Enum, ForeignKey, String, Text, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -82,6 +87,11 @@ class Investigation(Base):
         CheckConstraint(
             "num_nonnulls(user_id, guest_session_id) = 1", name="exactly_one_owner"
         ),
+        # Approval rules (Phase 8): only a completed investigation can be approved; a decision
+        # always has a timestamp; a rejection always has a reason and nothing else does.
+        CheckConstraint("approval_status <> 'approved' OR status = 'completed'", name="approval_requires_completed"),
+        CheckConstraint("(approval_status = 'pending') = (decided_at IS NULL)", name="decided_at_matches_decision"),
+        CheckConstraint("(approval_status = 'rejected') = (rejection_reason IS NOT NULL)", name="reason_only_when_rejected"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
@@ -102,10 +112,14 @@ class Investigation(Base):
     report: Mapped[dict[str, Any] | None] = mapped_column(JSONB)  # validated report JSON
     error_message: Mapped[str | None] = mapped_column(Text)  # truthful reason if FAILED
     created_at: Mapped[datetime] = _now_column()
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # approval or rejection time
+    rejection_reason: Mapped[str | None] = mapped_column(Text)  # written by the human, redacted
 
     user: Mapped[User | None] = relationship(back_populates="investigations")
+    # lazy="selectin": loaded together with the investigation, so API responses never need a
+    # lazy load after the database session has closed.
     ticket: Mapped["Ticket | None"] = relationship(
-        back_populates="investigation", cascade="all, delete-orphan", passive_deletes=True
+        back_populates="investigation", cascade="all, delete-orphan", passive_deletes=True, lazy="selectin"
     )
 
 
@@ -118,8 +132,12 @@ class Ticket(Base):
     investigation_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("investigations.id", ondelete="CASCADE"), unique=True
     )
-    priority: Mapped[TicketPriority] = mapped_column(_enum(TicketPriority, "ticket_priority"))
+    priority: Mapped[TicketPriority] = mapped_column(_enum(TicketPriority, "ticket_priority"))  # chosen by the human
+    # What the AI suggested (None for fallback reports), kept to show when the human overrode it.
+    ai_suggested_priority: Mapped[TicketPriority | None] = mapped_column(_enum(TicketPriority, "ai_suggested_priority"))
     title: Mapped[str] = mapped_column(String(200))
+    # Demo tickets: from a guest session or a fictional ShopKart scenario. Never real incidents.
+    is_demo: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     status: Mapped[TicketStatus] = mapped_column(
         _enum(TicketStatus, "ticket_status"), default=TicketStatus.OPEN
     )
