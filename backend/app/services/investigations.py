@@ -155,10 +155,35 @@ def create_investigation(db: Session, principal: Principal, prepared: PreparedIn
     return investigation
 
 
+# Investigations this process is running right now. On a graceful shutdown (deploy, restart)
+# they cannot finish, so they are marked FAILED at once instead of looking "running" until the
+# stale sweep. Only this process's own rows: during a zero-downtime deploy the other instance's
+# investigations are left alone.
+_in_progress: set[uuid.UUID] = set()
+_in_progress_lock = threading.Lock()
+
+
+def fail_in_progress_on_shutdown(session_factory: Callable[[], Session]) -> int:
+    with _in_progress_lock:
+        ids = list(_in_progress)
+    if not ids:
+        return 0
+    with session_factory() as db:
+        result = db.execute(
+            update(Investigation)
+            .where(Investigation.id.in_(ids), Investigation.status == InvestigationStatus.RUNNING)
+            .values(status=InvestigationStatus.FAILED, error_message=STALE_MESSAGE)
+        )
+        db.commit()
+    return result.rowcount or 0
+
+
 def execute_investigation(
     investigation_id: uuid.UUID, prepared: PreparedInput, llm_client: LLMClient, deps: RunnerDeps, slots: InvestigationSlots
 ) -> None:
     """Background task. Never raises; always leaves the row COMPLETED or FAILED and frees the slot."""
+    with _in_progress_lock:
+        _in_progress.add(investigation_id)
     settings = get_settings()
     report_json: dict | None = None
     error: str | None = INTERNAL_FAILURE
@@ -185,4 +210,6 @@ def execute_investigation(
         except Exception as save_error:
             log_crash(logger, "could not save investigation result", save_error, investigation_id=str(investigation_id))
         finally:
+            with _in_progress_lock:
+                _in_progress.discard(investigation_id)
             slots.release()

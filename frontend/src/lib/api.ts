@@ -5,11 +5,16 @@
 const CSRF_COOKIE = "opspilot_csrf";
 export const SESSION_EXPIRED_EVENT = "opspilot:session-expired";
 
+export const UNREACHABLE_MESSAGE =
+  "The OpsPilot API is starting up or unreachable. The free backend sleeps after 15 minutes without visitors and needs 1–3 minutes to wake.";
+
 export class ApiError extends Error {
   constructor(
     public status: number,
     message: string,
     public retryAfter: number | null = null,
+    /** The proxy could not get an answer from the backend (asleep, starting or down). */
+    public unreachable = false,
   ) {
     super(message);
     this.name = "ApiError";
@@ -117,9 +122,29 @@ export async function api<T>(path: string, options: RequestOptions = {}, retried
       window.dispatchEvent(new CustomEvent(SESSION_EXPIRED_EVENT));
     }
     if (response.status === 502 || response.status === 504 || (response.status >= 500 && parsed === null)) {
-      throw new ApiError(response.status, "The OpsPilot API is not reachable right now. Please try again shortly.", retryAfterSeconds(response));
+      throw new ApiError(response.status, UNREACHABLE_MESSAGE, retryAfterSeconds(response), true);
     }
     throw new ApiError(response.status, message, retryAfterSeconds(response));
   }
   return parsed as T;
+}
+
+/** Fire-and-forget request that starts waking a sleeping free backend before it is needed. */
+export function wakeBackend(): void {
+  fetch("/api/health", { cache: "no-store" }).catch(() => {});
+}
+
+/** Retry `call` while the backend is asleep/starting, for up to `maxMs` (free-tier cold starts). */
+export async function retryWhileWaking<T>(call: () => Promise<T>, onWaiting?: (elapsedMs: number) => void, maxMs = 210_000): Promise<T> {
+  const started = Date.now();
+  for (;;) {
+    try {
+      return await call();
+    } catch (error) {
+      const elapsed = Date.now() - started;
+      if (!(error instanceof ApiError && error.unreachable) || elapsed > maxMs) throw error;
+      onWaiting?.(elapsed);
+      await new Promise((resolve) => setTimeout(resolve, 5000));
+    }
+  }
 }

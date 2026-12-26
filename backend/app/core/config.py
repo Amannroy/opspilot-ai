@@ -40,6 +40,11 @@ class Settings(BaseSettings):
     guest_session_max_age_hours: int = 2
     # Browser origin allowed to send state-changing requests (CSRF Origin check).
     frontend_origin: str = "http://localhost:3000"
+    # Shared secret the Next.js proxy sends on every request (production). When set, requests
+    # without it are refused and the client IP comes only from the proxy's header (proxy_trust.py).
+    trusted_proxy_secret: SecretStr | None = None
+    # Argon2id uses ~64 MB per hash; cap simultaneous hashes so login bursts fit in 512 MB.
+    max_concurrent_password_hashes: int = 2
 
     # --- LLM (Groq) ---
     # Optional so the app (and mocked tests) run without a key; real LLM calls fail clearly without it.
@@ -63,6 +68,9 @@ class Settings(BaseSettings):
     rag_warmup_on_startup: bool = False  # True in production: load model + index before serving
 
     # --- Diagnostics (Phase 6): MCP tools ---
+    # Time allowed for the MCP subprocess to start and list its tools. 20 s is ample on a full
+    # CPU; the Docker image raises it because a 0.1-CPU free host needs ~30-60 s for the imports.
+    mcp_startup_timeout_seconds: float = 20.0
     controlled_service_url: str = "http://127.0.0.1:8000"  # fixed target of the ONLY live check (OpsPilot's demo API)
 
     # --- Investigations (Phase 7): workflow budgets and free-quota protection ---
@@ -71,6 +79,15 @@ class Settings(BaseSettings):
     max_concurrent_investigations: int = 1  # 512 MB host: one workflow (and one MCP subprocess) at a time
     user_daily_investigation_limit: int = 10  # per registered user, rolling 24 h
     global_daily_investigation_limit: int = 12  # all users + guests, rolling 24 h (Groq free-plan daily request cap)
+
+    @field_validator("trusted_proxy_secret", mode="before")
+    @classmethod
+    def _empty_secret_is_unset(cls, value: object) -> object:
+        if isinstance(value, str) and not value.strip():
+            return None
+        if isinstance(value, str) and len(value) < 32:
+            raise ValueError("TRUSTED_PROXY_SECRET must be at least 32 characters")
+        return value
 
     @field_validator("groq_api_key", mode="before")
     @classmethod
@@ -84,6 +101,10 @@ class Settings(BaseSettings):
     def _production_must_use_secure_cookies(self) -> Self:
         if self.app_env == "production" and not self.cookie_secure:
             raise ValueError("COOKIE_SECURE must be true when APP_ENV=production")
+        if self.app_env == "production" and self.trusted_proxy_secret is None:
+            raise ValueError("TRUSTED_PROXY_SECRET must be set when APP_ENV=production")
+        if self.app_env == "production" and not self.frontend_origin.startswith("https://"):
+            raise ValueError("FRONTEND_ORIGIN must be an https:// origin when APP_ENV=production")
         return self
 
 

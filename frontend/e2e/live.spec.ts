@@ -1,10 +1,15 @@
-import { expect, test } from "@playwright/test";
+import { expect as baseExpect, test } from "@playwright/test";
 
 /*
  * Full-stack checks against the REAL FastAPI backend and PostgreSQL through the Next.js proxy.
  * Opt-in: E2E_LIVE=1 with the backend running on BACKEND_URL (default http://127.0.0.1:8000).
  * No AI investigation is started here, so no LLM quota is used.
  */
+
+// The real backend may run on a throttled free-tier CPU (Argon2 hashing alone takes ~9 s at
+// 0.1 CPU), so waits are longer than in the mocked suite. What is checked does not change.
+test.describe.configure({ timeout: 180_000 });
+const expect = baseExpect.configure({ timeout: 60_000 });
 
 const unique = () => `e2e-${Date.now()}-${Math.random().toString(36).slice(2, 7)}@example.com`;
 
@@ -25,7 +30,7 @@ test("real guest session: try demo, scenarios load, empty history, live MCP chec
 
   await page.getByRole("link", { name: "Live service check" }).first().click();
   await page.getByRole("button", { name: "Run live check" }).click();
-  await expect(page.getByText("Live data", { exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("Live data", { exact: true })).toBeVisible({ timeout: 90_000 }); // ~25 s at 0.1 CPU (MCP subprocess start)
   await expect(page.getByRole("table", { name: "Live check results" })).toContainText("500"); // fails on purpose
 
   await page.getByRole("button", { name: "Sign out" }).click();

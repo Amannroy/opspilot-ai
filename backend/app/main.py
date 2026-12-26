@@ -13,6 +13,7 @@ from app.api.routes import auth, controlled, demo, health, investigations
 from app.core.body_limit import BodySizeLimitMiddleware
 from app.core.config import get_settings
 from app.core.csrf import CSRFMiddleware
+from app.core.proxy_trust import TrustedProxyMiddleware
 
 
 @asynccontextmanager
@@ -24,13 +25,24 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
         get_knowledge_base()
     yield
+    # Graceful shutdown (deploy/restart): investigations still running in THIS process cannot
+    # finish, so tell their users now instead of after the stale-sweep deadline.
+    if get_settings().database_url:
+        try:
+            from app.db.session import get_session_factory
+            from app.services.investigations import fail_in_progress_on_shutdown
+
+            fail_in_progress_on_shutdown(get_session_factory())
+        except Exception:  # never block shutdown
+            pass
 
 
 def create_app() -> FastAPI:
     settings = get_settings()
     app = FastAPI(title=settings.app_name, version=settings.app_version, lifespan=lifespan)
     app.add_middleware(CSRFMiddleware)
-    app.add_middleware(BodySizeLimitMiddleware)  # added last = runs first: rejects huge bodies before anything else
+    app.add_middleware(BodySizeLimitMiddleware)  # rejects huge bodies before anything else
+    app.add_middleware(TrustedProxyMiddleware)  # added last = runs first: production refuses non-proxy callers
     app.include_router(health.router)
     app.include_router(auth.router)
     app.include_router(demo.router)

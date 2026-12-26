@@ -333,3 +333,27 @@ def test_a_late_result_never_overwrites_a_row_that_was_already_failed(runner, db
     again = db.get(Investigation, row.id)
     assert again.status == InvestigationStatus.FAILED and again.error_message == STALE_MESSAGE
     assert slots.try_acquire()  # released even though nothing was saved
+
+
+def test_graceful_shutdown_fails_only_this_process_running_investigations(db, engine):
+    """Deploy/restart: our own unfinished investigations become FAILED with the restart message;
+    a running row this process does not own (e.g. the other instance during a deploy) is left alone."""
+    user = User(email="shutdown@example.com", password_hash="x")
+    db.add(user)
+    db.commit()
+    ours = Investigation(user_id=user.id, description="ours", status=InvestigationStatus.RUNNING)
+    other = Investigation(user_id=user.id, description="other instance", status=InvestigationStatus.RUNNING)
+    done = Investigation(user_id=user.id, description="done", status=InvestigationStatus.COMPLETED, report={})
+    db.add_all([ours, other, done])
+    db.commit()
+    service._in_progress.add(ours.id)
+    service._in_progress.add(done.id)  # finished meanwhile: must not be touched
+    try:
+        assert service.fail_in_progress_on_shutdown(sessionmaker(bind=engine)) == 1
+    finally:
+        service._in_progress.clear()
+    db.expire_all()
+    assert db.get(Investigation, ours.id).status == InvestigationStatus.FAILED
+    assert db.get(Investigation, ours.id).error_message == STALE_MESSAGE
+    assert db.get(Investigation, other.id).status == InvestigationStatus.RUNNING
+    assert db.get(Investigation, done.id).status == InvestigationStatus.COMPLETED

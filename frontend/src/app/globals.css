@@ -14,9 +14,12 @@
   --color-line-strong: #34343c;
   --color-fg: #ededf0;
   --color-fg-muted: #a1a1aa;
-  --color-fg-subtle: #71717a;
+  --color-fg-subtle: #8b8b95; /* >= 4.8:1 on every surface (WCAG AA for small text) */
   --color-accent: #7c86ff;
   --color-accent-strong: #616cf5;
+  /* Filled buttons: white text needs >= 4.5:1, which the lighter accent (3.1:1) does not give. */
+  --color-accent-solid: #565ee0;
+  --color-accent-solid-hover: #4c53cf;
   --color-accent-soft: rgb(124 134 255 / 0.12);
 
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;

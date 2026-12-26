@@ -8,6 +8,7 @@ Session tokens: itsdangerous signs a small JSON payload with SECRET_KEY + a time
     the secret, and tokens older than max_age are rejected.
 """
 
+import threading
 from typing import Any
 
 from argon2 import PasswordHasher
@@ -17,6 +18,10 @@ from itsdangerous import BadSignature, URLSafeTimedSerializer
 from app.core.config import get_settings
 
 _hasher = PasswordHasher()  # Argon2id with the library's maintained safe defaults
+
+# Each Argon2id hash needs ~64 MB of RAM. Without a cap, a burst of logins could exceed the
+# 512 MB container, so hashing waits for a free slot (latency instead of an out-of-memory kill).
+_hash_slots = threading.BoundedSemaphore(max(1, get_settings().max_concurrent_password_hashes))
 
 # Used when an email does not exist, so a failed login takes the same time either way.
 # Otherwise attackers could discover registered emails by timing the response.
@@ -31,12 +36,15 @@ GUEST_SESSION_SALT = "opspilot.guest-session"
 
 
 def hash_password(password: str) -> str:
-    return _hasher.hash(password)
+    with _hash_slots:
+        return _hasher.hash(password)
 
 
 def verify_password(password: str, password_hash: str | None) -> bool:
     try:
-        return _hasher.verify(password_hash or _DUMMY_HASH, password) and password_hash is not None
+        with _hash_slots:
+            ok = _hasher.verify(password_hash or _DUMMY_HASH, password)
+        return ok and password_hash is not None
     except (VerificationError, InvalidHashError):
         return False
 
