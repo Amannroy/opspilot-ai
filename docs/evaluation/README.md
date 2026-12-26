@@ -20,7 +20,6 @@ Two kinds of evaluation exist, and they prove different things:
 | 6 Diagnostic Agent | [tool-output injection re-run](phase6-diagnostic-agent-results-run1-tool-output-injection.md) | 1/1 | 4,723 | includes a scorer-correction note |
 | 7 End to end | [run 1](phase7-e2e-results-run1.md) + [reports](phase7-e2e-run1-reports.json) | 7/7 | 82,920 | conservative sufficiency and duplicated conflicts observed (see notes) |
 | 7 End to end | [run 2](phase7-e2e-results-run2-conflict-dedup.md) + [reports](phase7-e2e-run2-conflict-dedup-reports.json) | 2/2 | 22,199 | unknown-500 used the **fallback** report (rate limit); duplicate fix not exercised |
-
 | 8 Offline (no LLM) | [latest saved run](phase8-offline-eval.md) | 11/11 adversarial cases, 9/9 recorded reports | 0 | regenerate with `uv run python -m scripts.eval_offline --markdown ...`; also runs in pytest |
 
 Scoring in all real runs is keyword-based (see each file). Total real-LLM spend so far: $0 (free plan).
