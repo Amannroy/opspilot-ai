@@ -13,6 +13,7 @@ from threading import Lock
 from typing import Protocol
 
 from app.core.config import get_settings
+from app.core.memory import release_free_memory
 
 
 class Embedder(Protocol):
@@ -37,8 +38,9 @@ class FastEmbedEmbedder:
             if self._model is None:
                 from fastembed import TextEmbedding  # imported lazily: keeps app start-up fast when RAG is unused
 
-                self._model = TextEmbedding(model_name=self.model_name, cache_dir=self.cache_dir)
+                self._model = TextEmbedding(model_name=self.model_name, cache_dir=self.cache_dir, threads=get_settings().embedding_threads)
                 self.dimensions = len(next(iter(self._model.embed(["dimension check"]))))
+                release_free_memory()  # model loading peaks ~80 MB above what it keeps using
 
     def _vectors(self, vectors: Iterable) -> list[list[float]]:
         return [vector.tolist() for vector in vectors]

@@ -28,10 +28,12 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.api.deps import Principal
 from app.core.config import get_settings
+from app.core.memory import release_free_memory
 from app.core.logs import log_crash
 from app.db.models import Investigation, InvestigationStatus
 from app.llm.base import LLMClient
 from app.llm.budget import BudgetedLLM, quota_guard
+from app.llm.ledger import has_room_for_an_investigation, usage_recorder
 from app.mcp_client import MCPDiagnosticsClient
 from app.rag.store import KnowledgeBase
 from app.services.access import GUEST_INVESTIGATION_LIMIT
@@ -111,6 +113,14 @@ def check_quotas(db: Session, principal: Principal) -> None:
             "Today's free demo capacity is used up. Please try again tomorrow.",
             headers={"Retry-After": "3600"},
         )
+    # The daily LLM ledger: start only if this investigation's worst case (every call retried,
+    # full token budget) still fits under the free provider's daily request and token limits.
+    if not has_room_for_an_investigation(db):
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "Today's free AI quota is nearly used up. Please try again later.",
+            headers={"Retry-After": "3600"},
+        )
 
 
 # ---------- Stale RUNNING rows ----------
@@ -155,16 +165,47 @@ def create_investigation(db: Session, principal: Principal, prepared: PreparedIn
     return investigation
 
 
+# Investigations this process is running right now. On a graceful shutdown (deploy, restart)
+# they cannot finish, so they are marked FAILED at once instead of looking "running" until the
+# stale sweep. Only this process's own rows: during a zero-downtime deploy the other instance's
+# investigations are left alone.
+_in_progress: set[uuid.UUID] = set()
+_in_progress_lock = threading.Lock()
+
+
+def fail_in_progress_on_shutdown(session_factory: Callable[[], Session]) -> int:
+    with _in_progress_lock:
+        ids = list(_in_progress)
+    if not ids:
+        return 0
+    with session_factory() as db:
+        result = db.execute(
+            update(Investigation)
+            .where(Investigation.id.in_(ids), Investigation.status == InvestigationStatus.RUNNING)
+            .values(status=InvestigationStatus.FAILED, error_message=STALE_MESSAGE)
+        )
+        db.commit()
+    return result.rowcount or 0
+
+
 def execute_investigation(
     investigation_id: uuid.UUID, prepared: PreparedInput, llm_client: LLMClient, deps: RunnerDeps, slots: InvestigationSlots
 ) -> None:
     """Background task. Never raises; always leaves the row COMPLETED or FAILED and frees the slot."""
+    with _in_progress_lock:
+        _in_progress.add(investigation_id)
     settings = get_settings()
     report_json: dict | None = None
     error: str | None = INTERNAL_FAILURE
     final_status = InvestigationStatus.FAILED
     try:
-        llm = BudgetedLLM(llm_client, settings.investigation_token_budget, time.monotonic() + settings.investigation_timeout_seconds)
+        llm = BudgetedLLM(
+            llm_client,
+            settings.investigation_token_budget,
+            time.monotonic() + settings.investigation_timeout_seconds,
+            max_calls=settings.investigation_max_llm_calls,
+            on_usage=usage_recorder(deps.session_factory, investigation_id),
+        )
         report = run_investigation(prepared, WorkflowDeps(llm=llm, knowledge_base=deps.knowledge_base, mcp_factory=deps.mcp_factory))
         report_json = report.model_dump(mode="json")
         error = investigation_failed(report)
@@ -185,4 +226,7 @@ def execute_investigation(
         except Exception as save_error:
             log_crash(logger, "could not save investigation result", save_error, investigation_id=str(investigation_id))
         finally:
+            with _in_progress_lock:
+                _in_progress.discard(investigation_id)
+            release_free_memory()  # hand the run's freed memory back before the next one (512 MB host)
             slots.release()

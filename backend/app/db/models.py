@@ -16,7 +16,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, Enum, ForeignKey, String, Text, func
+from sqlalchemy import Boolean, CheckConstraint, DateTime, Enum, ForeignKey, Integer, String, Text, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -144,3 +144,18 @@ class Ticket(Base):
     created_at: Mapped[datetime] = _now_column()
 
     investigation: Mapped[Investigation] = relationship(back_populates="ticket")
+
+
+class LLMUsage(Base):
+    """One row per LLM call (all its provider attempts, failed ones included): the daily ledger
+    that keeps the deployment under the provider's free daily request and token limits. It is in
+    the database, not in memory, so restarts and free-tier sleep do not reset it."""
+
+    __tablename__ = "llm_usage"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    investigation_id: Mapped[uuid.UUID | None] = mapped_column(index=True)  # no FK: kept if the row is deleted
+    requests: Mapped[int] = mapped_column(Integer)  # provider requests sent (retries included)
+    tokens: Mapped[int] = mapped_column(Integer)  # provider-reported, plus estimates for failed attempts
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False, index=True)
+

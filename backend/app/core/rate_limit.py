@@ -10,6 +10,7 @@ from collections import defaultdict, deque
 from collections.abc import Callable
 from threading import Lock
 
+from app.core.proxy_trust import client_ip as trusted_client_ip
 from fastapi import HTTPException, Request, status
 
 
@@ -39,8 +40,8 @@ limiter = RateLimiter()
 
 
 def client_ip(request: Request) -> str:
-    # Behind a hosting proxy, run uvicorn with --proxy-headers so this is the real client IP.
-    return request.client.host if request.client else "unknown"
+    # Local: the TCP peer. Deployed: only the IP vouched for by the authenticated Next.js proxy.
+    return trusted_client_ip(request)
 
 
 def rate_limit(name: str, limit: int, window_seconds: int) -> Callable[[Request], None]:

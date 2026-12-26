@@ -70,6 +70,9 @@ class LLMClient(Protocol):
 class LLMError(Exception):
     """Base class for all LLM failures."""
 
+    attempts: int = 1  # provider requests sent before failing (set by the real client)
+    retry_reasons: tuple[str, ...] = ()  # one entry per attempt, e.g. ("rate_limited(...)", "failed")
+
 
 class LLMConfigError(LLMError):
     """Missing/invalid API key or model. Retrying will not help."""

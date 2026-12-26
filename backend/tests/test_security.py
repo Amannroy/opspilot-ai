@@ -94,7 +94,9 @@ def test_session_cookie_has_secure_flags(client):
 def test_production_refuses_insecure_cookies():
     with pytest.raises(ValidationError, match="COOKIE_SECURE"):
         Settings(app_env="production", cookie_secure=False, secret_key="s" * 40)
-    Settings(app_env="production", cookie_secure=True, secret_key="s" * 40)  # valid
+    # Valid production settings (since Phase 10 also: proxy secret + https origin, see test_proxy_trust.py)
+    Settings(_env_file=None, app_env="production", cookie_secure=True, secret_key="s" * 40,
+             trusted_proxy_secret="p" * 40, frontend_origin="https://opspilot.example")
 
 
 def test_short_secret_key_is_refused():

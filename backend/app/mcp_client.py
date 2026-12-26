@@ -30,7 +30,6 @@ from mcp.client.stdio import StdioServerParameters
 from app.core.config import BACKEND_DIR, get_settings
 from app.mcp_server.tools import MAX_OUTPUT_CHARS
 
-STARTUP_TIMEOUT_SECONDS = 20.0
 # Each subprocess costs ~77 MB. On a 512 MB free instance only ONE may run at a time;
 # a second investigation waits briefly for the slot, then fails with a clear message.
 MAX_CONCURRENT_SERVERS = 1
@@ -90,7 +89,7 @@ class MCPDiagnosticsClient:
         self._thread = threading.Thread(target=lambda: asyncio.run(self._main()), name="mcp-client", daemon=True)
         self._thread.start()
         try:
-            self.tools = self._ready.result(timeout=STARTUP_TIMEOUT_SECONDS)
+            self.tools = self._ready.result(timeout=get_settings().mcp_startup_timeout_seconds)
         except Exception as error:
             self.close()
             raise MCPUnavailableError("The diagnostics tool server could not be started.") from error

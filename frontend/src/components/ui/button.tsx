@@ -11,11 +11,11 @@ const base =
   "disabled:cursor-not-allowed disabled:opacity-50 select-none";
 
 const variants: Record<Variant, string> = {
-  primary: "bg-accent text-white hover:bg-accent-strong shadow-[0_1px_0_0_rgb(255_255_255/0.15)_inset]",
+  primary: "bg-accent-solid text-white hover:bg-accent-solid-hover shadow-[0_1px_0_0_rgb(255_255_255/0.15)_inset]",
   secondary: "border border-line-strong bg-surface-2 text-fg hover:bg-surface-3",
   ghost: "text-fg-muted hover:bg-surface-2 hover:text-fg",
   danger: "border border-red-500/30 bg-red-500/10 text-red-300 hover:bg-red-500/20",
-  success: "bg-emerald-600 text-white hover:bg-emerald-500",
+  success: "bg-emerald-700 text-white hover:bg-emerald-800", // white text >= 5.4:1 (emerald-600 was 3.8:1)
 };
 
 const sizes: Record<Size, string> = {

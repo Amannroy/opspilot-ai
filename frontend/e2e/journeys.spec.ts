@@ -203,9 +203,30 @@ test.describe("errors, limits and sessions", () => {
     const api = await mockApi(page, { session: "guest" });
     api.failNext("GET", /^\/investigations$/, 502, "Bad gateway");
     await page.goto("/dashboard/investigations");
-    await expect(page.getByText("The OpsPilot API is not reachable right now.", { exact: false })).toBeVisible();
+    await expect(page.getByText("The OpsPilot API is starting up or unreachable.", { exact: false })).toBeVisible();
     await page.getByRole("button", { name: "Retry" }).click();
     await expect(page.getByText("No investigations yet")).toBeVisible();
+  });
+});
+
+test.describe("free-tier cold start", () => {
+  test("try demo waits while the backend wakes up, then opens the dashboard", async ({ page }) => {
+    const api = await mockApi(page, { session: "none" });
+    api.failNext("POST", /^\/auth\/guest$/, 504, "Gateway timeout");
+    await page.goto("/");
+    await page.getByRole("button", { name: "Try the demo, no sign-up" }).click();
+    await expect(page.getByRole("button", { name: "Waking the server…" })).toBeVisible();
+    await expect(page).toHaveURL(/\/dashboard$/, { timeout: 15_000 });
+    expect(api.count("POST", /^\/auth\/guest$/)).toBe(2);
+    expect(api.count("GET", /^\/health$/)).toBeGreaterThanOrEqual(1); // landing nudged the backend awake
+  });
+
+  test("dashboard shows an honest starting message and continues automatically", async ({ page }) => {
+    const api = await mockApi(page, { session: "guest" });
+    api.failNext("GET", /^\/auth\/me$/, 502, "Bad gateway");
+    await page.goto("/dashboard");
+    await expect(page.getByText("Starting the OpsPilot server…")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "New investigation" })).toBeVisible({ timeout: 15_000 });
   });
 });
 

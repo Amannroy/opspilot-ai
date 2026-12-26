@@ -146,3 +146,15 @@ Implement only the explicitly approved phase. Before editing, explain plan, file
 - One backend addition: `GET /demo/live-check` runs the existing MCP `check_controlled_service` tool outside any AI workflow (session required, 6/min per IP, shares the single investigation slot).
 - Tests: Playwright mocked suite (deterministic API mocks, CI-suitable), opt-in live suite against the real backend without AI calls, and a recorded real full-stack Groq run.
 - Details: docs/technical/phase9-frontend-integration.md.
+
+## 23. Docker, CI/CD, security audit and deployment (Phase 10)
+- Backend image: two-stage `python:3.13-slim`, locked dependencies, FastEmbed model and runbook index built into the image (offline at runtime), pre-compiled bytecode, pip removed, non-root user, no answer keys or env files; `init_db` (additive, idempotent) then one uvicorn worker with `--no-proxy-headers` and a 20 s graceful shutdown. On shutdown, investigations running in that process are marked failed with the restart message.
+- Trusted proxy: the Next.js proxy (`src/proxy.ts`) adds a shared secret and the visitor IP; with `TRUSTED_PROXY_SECRET` set (required in production, with an https `FRONTEND_ORIGIN` and secure cookies) the backend refuses other callers (except `/health` and the controlled demo endpoints) and uses only that IP for rate limits.
+- Argon2id uses OWASP's minimum configuration (19 MiB, t=2, p=1), at most 2 hashes at once, to protect the 512 MB host.
+- Memory: glibc `malloc_trim` after the embedding model loads and after each investigation; 1 ONNX thread; 12 worker threads; uvicorn `--limit-concurrency 40`. Worst-case test (investigation + 12 registrations + 30 reads, 0.1 CPU) peaked at 432–451 of 512 MB.
+- Daily LLM ledger (`llm_usage` table): every Groq call with all attempts (retries, failures) is recorded; an investigation starts only if its worst case (24 requests, 38K tokens) still fits under 90 requests / 180K tokens per 24 h (about 10% under Groq's free limits). At most 8 LLM calls per investigation.
+- Free-tier behaviour: MCP startup timeout configurable (90 s in the image for a 0.1-CPU host); the frontend wakes a sleeping backend early, retries 502/504 for up to 3.5 minutes with an honest "starting" message; self-hosted proxy timeout set to Vercel's 120 s.
+- Accessibility: WCAG AA contrast fixes; axe-core audits of every page and state in the browser suite.
+- CI (GitHub Actions, no real LLM): backend tests with PostgreSQL, offline evaluation, frontend lint/types/build/Playwright, pip-audit, npm audit, gitleaks, Docker build + Trivy + production-settings smoke test. Render deploys only when checks pass; main changes only through pull requests.
+- Hosting (verified 2026-12-26): Vercel Hobby + Render Free (512 MB, 0.1 CPU) + Neon Free + Groq free; rehearsal at 0.1 CPU: ~2 min cold start, investigation ~1 min with all four agents, peak 428 MB.
+- Details, measurements and the deployment runbook: docs/technical/phase10-deployment-cicd.md.

@@ -25,6 +25,7 @@ def test_password_is_stored_as_argon2_hash_not_plain_text(client, db):
     register(client)
     user = db.scalars(select(User)).one()
     assert user.password_hash.startswith("$argon2id$")
+    assert "$m=19456,t=2,p=1$" in user.password_hash  # OWASP minimum; bounded memory on a 512 MB host
     assert PASSWORD not in user.password_hash
 
 

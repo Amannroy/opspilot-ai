@@ -8,6 +8,7 @@ Session tokens: itsdangerous signs a small JSON payload with SECRET_KEY + a time
     the secret, and tokens older than max_age are rejected.
 """
 
+import threading
 from typing import Any
 
 from argon2 import PasswordHasher
@@ -16,7 +17,15 @@ from itsdangerous import BadSignature, URLSafeTimedSerializer
 
 from app.core.config import get_settings
 
-_hasher = PasswordHasher()  # Argon2id with the library's maintained safe defaults
+# Argon2id with OWASP's recommended minimum configuration (Password Storage Cheat Sheet:
+# 19 MiB memory, 2 iterations, 1 lane). The library default uses 64 MiB per hash, which does not
+# leave room next to an investigation on a 512 MB host. Hashes made with other parameters still
+# verify and are upgraded at the next login (password_needs_rehash).
+_hasher = PasswordHasher(time_cost=2, memory_cost=19 * 1024, parallelism=1)
+
+# Cap simultaneous hashes as well, so a burst of logins queues (latency) instead of adding
+# memory without limit: 2 x ~19 MiB at most.
+_hash_slots = threading.BoundedSemaphore(max(1, get_settings().max_concurrent_password_hashes))
 
 # Used when an email does not exist, so a failed login takes the same time either way.
 # Otherwise attackers could discover registered emails by timing the response.
@@ -31,12 +40,15 @@ GUEST_SESSION_SALT = "opspilot.guest-session"
 
 
 def hash_password(password: str) -> str:
-    return _hasher.hash(password)
+    with _hash_slots:
+        return _hasher.hash(password)
 
 
 def verify_password(password: str, password_hash: str | None) -> bool:
     try:
-        return _hasher.verify(password_hash or _DUMMY_HASH, password) and password_hash is not None
+        with _hash_slots:
+            ok = _hasher.verify(password_hash or _DUMMY_HASH, password)
+        return ok and password_hash is not None
     except (VerificationError, InvalidHashError):
         return False
 

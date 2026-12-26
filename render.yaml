@@ -1,0 +1,27 @@
+# Render Blueprint: OpsPilot AI backend (free web service, Docker).
+# Create it from the Render dashboard: New > Blueprint > pick this repository.
+# Secrets are NOT stored here: `sync: false` makes Render ask for each value once, in its dashboard.
+services:
+  - type: web
+    name: opspilot-api
+    runtime: docker
+    plan: free # 512 MB RAM, 0.1 CPU, sleeps after 15 min idle (see docs/technical/phase10-deployment-cicd.md)
+    region: frankfurt # choose the Render region closest to your Neon database region
+    dockerContext: ./backend
+    dockerfilePath: ./backend/Dockerfile
+    healthCheckPath: /health
+    branch: main
+    autoDeployTrigger: checksPass # deploy only after every GitHub check on the main commit passes
+    envVars:
+      - key: DATABASE_URL # Neon connection string (postgresql+psycopg://...?sslmode=require)
+        sync: false
+      - key: SECRET_KEY # >= 32 random characters; signs session cookies
+        sync: false
+      - key: TRUSTED_PROXY_SECRET # >= 32 random characters; the SAME value goes into Vercel
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: FRONTEND_ORIGIN # e.g. https://opspilot-ai.vercel.app (no trailing slash)
+        sync: false
+      # Not secret; the Docker image already sets APP_ENV=production, COOKIE_SECURE=true,
+      # RAG_WARMUP_ON_STARTUP=true, QDRANT_PATH, HF_HUB_OFFLINE=1 and the MCP startup timeout.

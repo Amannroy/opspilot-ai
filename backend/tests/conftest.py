@@ -57,7 +57,7 @@ def db(engine: Engine) -> Iterator[Session]:
     session.rollback()
     session.close()
     with engine.begin() as conn:
-        conn.execute(text("TRUNCATE tickets, investigations, users CASCADE"))
+        conn.execute(text("TRUNCATE tickets, investigations, users, llm_usage CASCADE"))
 
 
 @pytest.fixture

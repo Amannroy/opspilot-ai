@@ -1,0 +1,8 @@
+# gitleaks configuration: all default rules, plus narrowly scoped false positives.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Evaluation case IDs contain the word 'secret' (e.g. pi-003-secret-exfiltration); they are names, not secrets"
+regexTarget = "match"
+regexes = ['''pi-\d{3}-secret-exfiltration''']
