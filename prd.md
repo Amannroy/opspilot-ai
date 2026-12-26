@@ -136,3 +136,13 @@ Implement only the explicitly approved phase. Before editing, explain plan, file
 - Report hardening: the model's conflicts that repeat a disagreement OpsPilot already listed are dropped (agent-aware word-overlap check, reported as warnings); cited log lines matching the injection heuristic are excluded from evidence even when the model did not flag them.
 - Offline AI evaluation (`backend/scripts/eval_offline.py`, also run by pytest so CI fails when a guardrail breaks): scripted adversarial model outputs through the real workflow, plus invariant checks on the recorded real reports. No API key, no cost. It does not measure real model accuracy. All real evaluation results, failures included, are kept and indexed in `docs/evaluation/README.md`.
 - Details, verification and deployment mitigations: docs/technical/phase8-human-approval-evaluation.md.
+
+## 22. Frontend and full-stack integration (Phase 9)
+- Next.js 16 (App Router, TypeScript), Tailwind CSS 4, Lucide icons; no UI library. Pages: landing, login, register, dashboard (new investigation, investigation detail, history, tickets, live service check), 404.
+- Same-origin proxy: `/api/*` is rewritten server-side to `BACKEND_URL` (server-only). Cookies stay first-party, the CSRF double-submit and Origin check work unchanged, no CORS, and no backend secret reaches the browser.
+- Investigations: submit returns 202; the page polls `GET /investigations/{id}` every 3 s only while `running`, honours `Retry-After`, backs off on errors, and stops on completion, failure or leaving the page. Progress shows the real backend status only (no per-agent progress is invented).
+- Report: hypotheses are shown as hypotheses with confidence; conflicts, missing information, injected instructions, agent activity and validation notes are visible; the report-level "simulated" label follows the investigation (ShopKart scenario), and each evidence item carries its own data-source badge.
+- Decision: priority pre-filled with the AI suggestion, explicit approval confirmation, mandatory rejection reason, final states read-only; the UI states that approving executes nothing.
+- One backend addition: `GET /demo/live-check` runs the existing MCP `check_controlled_service` tool outside any AI workflow (session required, 6/min per IP, shares the single investigation slot).
+- Tests: Playwright mocked suite (deterministic API mocks, CI-suitable), opt-in live suite against the real backend without AI calls, and a recorded real full-stack Groq run.
+- Details: docs/technical/phase9-frontend-integration.md.
