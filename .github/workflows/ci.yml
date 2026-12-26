@@ -108,9 +108,10 @@ jobs:
         working-directory: backend
         run: |
           uv export --frozen --no-dev --no-hashes --format requirements-txt > /tmp/requirements.txt
-          # CVE-2026-137940 (Pillow ImageMath, no fixed release yet): not reachable. Pillow is only a
-          # transitive dependency of fastembed (image models); OpsPilot never imports PIL or decodes
-          # images (uploads are TXT only). Remove this ignore once a fixed Pillow is released.
+          # CVE-2026-137940 (Pillow ImageMath integer divide on a crafted TIFF; 13.0.0 is the latest
+          # release, no fix yet). fastembed requires Pillow and imports PIL at load time, but OpsPilot
+          # never opens, decodes or computes on images: uploads are validated UTF-8 text only, and
+          # ImageMath is never called. Remove this ignore once a fixed Pillow is released.
           uvx pip-audit --strict -r /tmp/requirements.txt --ignore-vuln CVE-2026-137940
       - uses: actions/setup-node@v4
         with:

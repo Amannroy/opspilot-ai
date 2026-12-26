@@ -93,6 +93,18 @@ def test_timeouts_retry_with_backoff_then_give_up(client):
     assert client.calls == 3 and client.sleeps == [1.0, 2.0]
 
 
+def test_failed_calls_report_attempts_and_reasons_for_the_daily_ledger(client):
+    client.script(groq.APITimeoutError(request=REQUEST), groq.APIConnectionError(request=REQUEST), status_error(groq.InternalServerError, 503))
+    with pytest.raises(LLMUnavailableError) as failed:
+        client.structured(LogAnalysis, MESSAGES)
+    assert failed.value.attempts == 3
+    assert failed.value.retry_reasons == ("timeout_or_server_error", "timeout_or_server_error", "failed")
+    client.script(*[status_error(groq.RateLimitError, 429, headers={"retry-after": "1"})] * 3)
+    with pytest.raises(LLMRateLimitedError) as limited:
+        client.structured(LogAnalysis, MESSAGES)
+    assert limited.value.attempts == 3 and limited.value.retry_reasons[-1] == "rate_limited"
+
+
 def test_timeout_then_success(client):
     client.script(groq.APITimeoutError(request=REQUEST), GOOD_RESULT)
     assert client.structured(LogAnalysis, MESSAGES).attempts == 2

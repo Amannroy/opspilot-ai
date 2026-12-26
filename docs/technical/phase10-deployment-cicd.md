@@ -72,10 +72,10 @@ secret); the browser can never reach the backend directly, which also removes a 
 |---|---|
 | Auth, cookies, CSRF, ownership | unchanged and re-verified (537 backend tests; live browser suite through the proxy: HttpOnly session cookie invisible to JS, forged Origin and missing CSRF token → 403) |
 | HTTPS / cookies in production | `APP_ENV=production` forces `COOKIE_SECURE=true` and an `https://` `FRONTEND_ORIGIN`; HSTS header on the frontend; Render and Vercel terminate TLS. To verify on the live URL (section 9). |
-| Rate limits and AI quota | per-IP limits now use the proxy-vouched IP (tests prove a spoofed `X-Forwarded-For` does not create a new bucket); global 12 investigations/24 h, 10 per user, 5 per guest, one at a time, 60 s cooldown. Groq free limits for `openai/gpt-oss-120b`: 10 RPM, 100 RPD, 8K TPM, 200K TPD. 12 × ~7 calls = 84 requests and 12 × ~15K = 180K tokens per day stay inside them. |
-| Memory abuse | Argon2id needs ~64 MB per hash; at most 2 hashes run at once (`MAX_CONCURRENT_PASSWORD_HASHES`), so login bursts queue instead of exceeding 512 MB |
+| Rate limits and AI quota | per-IP limits use the proxy-vouched IP (tests prove a spoofed `X-Forwarded-For` does not create a new bucket); 12 investigations/24 h globally, 10 per user, 5 per guest, one at a time, 60 s cooldown after a provider rate limit. **Daily LLM ledger** (pre-publication review): every Groq call is recorded in the `llm_usage` table with all its attempts (retries and failed calls included; failed attempts charged at an estimate of prompt + maximum output, rate-limited ones at 0 tokens). The investigation budget enforces the same retry-inclusive count and at most 8 LLM calls. A new investigation starts only if its worst case (8 calls × 3 attempts = 24 requests; 30K budget + one call's 8K overshoot = 38K tokens) still fits under 90 requests and 180K tokens per rolling 24 h, about 10% below Groq's free limits (100 RPD, 200K TPD). Because one investigation runs at a time, the daily limit cannot be exceeded by this deployment. Limitation: Groq's limits are per organization, so other use of the same Groq account (local evaluations) shares the quota. |
+| Memory abuse | Argon2id now uses OWASP's recommended minimum (19 MiB, 2 iterations, 1 lane) instead of the library default (64 MiB), and at most 2 hashes run at once (~38 MiB). One investigation (one MCP subprocess) at a time; the live check shares that slot. Measured under a burst during a real investigation: see section 5. |
 | Guest isolation | unchanged: signed guest cookie, scenario-only, 5 investigations, ownership by guest ID, demo tickets marked `[DEMO]` |
-| Python dependencies (`pip-audit`, prod deps) | 1 finding: Pillow CVE-2026-137940 (ImageMath, **no fixed release**). Not reachable: Pillow comes only from fastembed's image support; OpsPilot never imports PIL or decodes images. Ignored by ID in CI with this justification; remove when fixed. |
+| Python dependencies (`pip-audit`, prod deps) | 1 finding: Pillow CVE-2026-137940 (ImageMath integer divide on a crafted TIFF; Pillow 13.0.0 is the latest release, **no fix yet**). Cannot be removed: fastembed requires Pillow and imports PIL even for text models. Not reachable: OpsPilot never opens, decodes or computes on images (uploads are validated UTF-8 text) and never calls ImageMath. Ignored by ID in CI with this justification; remove when a fixed release exists. |
 | npm (`npm audit`, all deps) | 0 vulnerabilities |
 | Container (Trivy, HIGH/CRITICAL) | 0 fixable; 0 secrets. 53 HIGH findings in Debian base packages have no released fix (CI fails on fixable ones only) |
 | Secrets in Git history (gitleaks, all commits) | 0 after allowlisting one false positive (an evaluation case ID containing "secret"); committable working-tree files: 0 |
@@ -94,7 +94,8 @@ guarantee: real Render behaviour must be checked after deployment.
 | CPU | Cold start to healthy | Idle RAM | Live MCP check | Register (Argon2) | Real investigation | Peak RAM |
 |---|---|---|---|---|---|---|
 | 0.1, first image | 237 s | 383 MB | fails (MCP start > 20 s) | 8.7 s | 47 s, Diagnostic Agent failed | 460 MB |
-| **0.1, final image** | **118–124 s** | **352 MB** | **24–26 s** | ~9 s | **60 s, all 4 agents, 14,876 tokens** | **428 MB** |
+| 0.1, Phase 10 image | 118–124 s | 352 MB | 24–26 s | ~9 s | 60 s, all 4 agents, 14,876 tokens | 428 MB |
+| **0.1, after the memory fixes (5.1)** | **93–121 s** | **296–298 MB** | – | – | **all 4 agents, 13,990–15,345 tokens, under the burst** | **432–451 MB** |
 | 0.5 | 23 s | 384 MB | 5.0 s | 0.8 s | 71 s, all 4 agents, 16,847 tokens; 30 concurrent requests during it all 200 | 459 MB |
 | 1.0 | 9 s | 383 MB | 2.0 s | 0.5 s | – | – |
 
@@ -105,8 +106,41 @@ Restart recovery (0.1 CPU): `docker restart` during an investigation → gracefu
 interrupted investigation was FAILED with the restart message immediately; healthy again after
 111 s; the guest session (signed cookie) still worked.
 
-Memory headroom: ~84 MB at the investigation peak (428 of 512 MB). One investigation at a time and
-the Argon2 cap keep it there; heavier concurrency is refused (503 + Retry-After), not attempted.
+### 5.1 Worst-case memory test (pre-publication review)
+
+The earlier numbers measured one investigation on its own. The pre-publication review asked whether
+**concurrent password hashing plus an investigation** can exceed 512 MB, so this was tested
+directly (0.1 CPU, 512 MB, real Groq): a real investigation, and 20 s into it, at the same time,
+12 registrations + 12 logins from 12 different client IPs, 3 live checks and 30 parallel reads.
+
+| Image | Idle | Peak | Result |
+|---|---|---|---|
+| final Phase 10 image (Argon2 64 MiB × 2) | 359 MB | 511 MB | **killed: out of memory** (exit 137) |
+| + Argon2 19 MiB, 1 ONNX thread, 12 worker threads, `MALLOC_ARENA_MAX=2`, `--limit-concurrency 40` | 353–359 MB | 487–512 MB | 1 of 2 runs **killed**: not reliable |
+| **+ `malloc_trim` after model load and after each investigation** | **296–298 MB** | **432–451 MB** | **2 of 2 runs survived; all 4 agents completed** |
+
+How the cause was found (per-process `/proc/*/status` + cgroup `memory.stat`, probed with `sh`/`cat`
+so the probe adds no Python process): the server process held ~353 MB idle, the MCP subprocess
+added 40–74 MB during the Diagnostic Agent. Import-by-import profiling showed loading the embedding
+model takes the process from 220 to 427 MB (the model file is 65 MB): ONNX Runtime's load-time graph
+work peaks high, and glibc keeps the freed memory. `malloc_trim(0)` returns it: 427 → 349 MB,
+unchanged after 30 queries.
+
+The fixes (no architecture change; MCP, RAG and LangGraph unchanged):
+- `app/core/memory.py`: `release_free_memory()` (glibc `malloc_trim`, a no-op elsewhere), called after
+  the model loads and in the investigation runner's `finally`.
+- Argon2id at OWASP's minimum (19 MiB, t=2, p=1) instead of the library default 64 MiB; at most 2 at
+  once. Older hashes still verify and are upgraded at next login.
+- `EMBEDDING_THREADS=1`: ONNX Runtime otherwise starts one thread per *visible* core (12 on the
+  test host, although the quota is 0.1 CPU).
+- Image env: `MAX_WORKER_THREADS=12` (thread pool for sync requests, default 40), `MALLOC_ARENA_MAX=2`,
+  `OMP_NUM_THREADS=1`; uvicorn `--limit-concurrency 40` answers 503 at once beyond 40 open
+  connections instead of holding more requests in memory. In the test, 4 of 12 registrations and the
+  3 live checks got 503 (the live check shares the single investigation slot): refused, not crashed.
+
+Headroom is now 60–80 MB at the worst-case peak. Docker's 512 MB model is not Render: the real
+memory graph must be watched after deployment (live verification item 34). If Render ever kills the
+process, the investigation is marked failed by the stale sweep and the service restarts; no data is lost.
 
 ## 6. Free-tier verification (official docs, read 2026-12-26)
 

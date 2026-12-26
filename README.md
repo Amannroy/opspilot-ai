@@ -93,7 +93,7 @@ See [docs/technical/phase10-deployment-cicd.md](docs/technical/phase10-deploymen
 
 - HttpOnly, SameSite=Lax session cookies (Secure in production), CSRF token plus Origin check, ownership enforced inside every query (404 for others' data).
 - In production the backend accepts requests only from the Next.js proxy (shared secret) and takes the client IP for rate limits only from it; forwarded headers are otherwise ignored.
-- Per-IP limits on authentication, guest sessions and investigations; global and per-user daily AI caps; one investigation at a time.
+- Per-IP limits on authentication, guest sessions and investigations; global and per-user daily caps; a persistent daily LLM ledger (retries and failures included) keeps usage under the free provider limits; one investigation at a time.
 - Prompt injection is reduced, not prevented: untrusted-data framing, injection tripwires, schema-validated output, citation checks, read-only allowlisted tools and a mandatory human decision.
 - Regex redaction lowers the risk of sending secrets to the LLM but cannot guarantee complete detection; do not upload confidential data.
 

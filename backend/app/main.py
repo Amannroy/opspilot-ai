@@ -18,6 +18,10 @@ from app.core.proxy_trust import TrustedProxyMiddleware
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    # Bound concurrent sync work (requests + background investigations) to protect memory.
+    import anyio.to_thread
+
+    anyio.to_thread.current_default_thread_limiter().total_tokens = get_settings().max_worker_threads
     # Production: load the embedding model and build the runbook index BEFORE serving, so the
     # first investigation is not slow. Off by default so tests and local runs start instantly.
     if get_settings().rag_warmup_on_startup:

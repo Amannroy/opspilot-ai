@@ -28,10 +28,12 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.api.deps import Principal
 from app.core.config import get_settings
+from app.core.memory import release_free_memory
 from app.core.logs import log_crash
 from app.db.models import Investigation, InvestigationStatus
 from app.llm.base import LLMClient
 from app.llm.budget import BudgetedLLM, quota_guard
+from app.llm.ledger import has_room_for_an_investigation, usage_recorder
 from app.mcp_client import MCPDiagnosticsClient
 from app.rag.store import KnowledgeBase
 from app.services.access import GUEST_INVESTIGATION_LIMIT
@@ -109,6 +111,14 @@ def check_quotas(db: Session, principal: Principal) -> None:
         raise HTTPException(
             status.HTTP_503_SERVICE_UNAVAILABLE,
             "Today's free demo capacity is used up. Please try again tomorrow.",
+            headers={"Retry-After": "3600"},
+        )
+    # The daily LLM ledger: start only if this investigation's worst case (every call retried,
+    # full token budget) still fits under the free provider's daily request and token limits.
+    if not has_room_for_an_investigation(db):
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "Today's free AI quota is nearly used up. Please try again later.",
             headers={"Retry-After": "3600"},
         )
 
@@ -189,7 +199,13 @@ def execute_investigation(
     error: str | None = INTERNAL_FAILURE
     final_status = InvestigationStatus.FAILED
     try:
-        llm = BudgetedLLM(llm_client, settings.investigation_token_budget, time.monotonic() + settings.investigation_timeout_seconds)
+        llm = BudgetedLLM(
+            llm_client,
+            settings.investigation_token_budget,
+            time.monotonic() + settings.investigation_timeout_seconds,
+            max_calls=settings.investigation_max_llm_calls,
+            on_usage=usage_recorder(deps.session_factory, investigation_id),
+        )
         report = run_investigation(prepared, WorkflowDeps(llm=llm, knowledge_base=deps.knowledge_base, mcp_factory=deps.mcp_factory))
         report_json = report.model_dump(mode="json")
         error = investigation_failed(report)
@@ -212,4 +228,5 @@ def execute_investigation(
         finally:
             with _in_progress_lock:
                 _in_progress.discard(investigation_id)
+            release_free_memory()  # hand the run's freed memory back before the next one (512 MB host)
             slots.release()

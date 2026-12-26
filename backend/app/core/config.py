@@ -43,7 +43,7 @@ class Settings(BaseSettings):
     # Shared secret the Next.js proxy sends on every request (production). When set, requests
     # without it are refused and the client IP comes only from the proxy's header (proxy_trust.py).
     trusted_proxy_secret: SecretStr | None = None
-    # Argon2id uses ~64 MB per hash; cap simultaneous hashes so login bursts fit in 512 MB.
+    # Argon2id (19 MiB per hash, see core/security.py): cap simultaneous hashes so bursts fit in 512 MB.
     max_concurrent_password_hashes: int = 2
 
     # --- LLM (Groq) ---
@@ -60,6 +60,9 @@ class Settings(BaseSettings):
     llm_max_rate_limit_wait_seconds: float = 60.0
 
     # --- RAG (Phase 5): local embeddings + embedded Qdrant, all free and in-process ---
+    # ONNX Runtime threads for embeddings. Its default is one per VISIBLE core (a container on a
+    # 12-core host sees 12, even with a 0.1-CPU quota), each with its own memory: 1 is enough here.
+    embedding_threads: int = 1
     embedding_model: str = "BAAI/bge-small-en-v1.5"  # 384-dim, ~67 MB ONNX, MIT licence
     embedding_cache_dir: str = str(BACKEND_DIR / ".cache" / "fastembed")
     qdrant_path: str = ":memory:"  # ":memory:" = rebuilt from the runbooks at startup; or a folder path
@@ -76,9 +79,18 @@ class Settings(BaseSettings):
     # --- Investigations (Phase 7): workflow budgets and free-quota protection ---
     investigation_token_budget: int = 30000  # all LLM calls of one investigation (typical use: ~12-16K)
     investigation_timeout_seconds: float = 240.0  # no new agent/LLM call starts after this
+    # Threads for sync endpoints and background tasks (Starlette's default is 40). Each busy thread
+    # holds request memory, so the 512 MB image lowers it; excess requests wait their turn.
+    max_worker_threads: int = 40
     max_concurrent_investigations: int = 1  # 512 MB host: one workflow (and one MCP subprocess) at a time
     user_daily_investigation_limit: int = 10  # per registered user, rolling 24 h
     global_daily_investigation_limit: int = 12  # all users + guests, rolling 24 h (Groq free-plan daily request cap)
+    # Daily LLM ledger (llm_usage table), kept ~10% under Groq's free limits for the model
+    # (100 requests and 200K tokens per day). Every provider attempt counts, retries and failures
+    # included. A new investigation starts only if its WORST case still fits (see llm/ledger.py).
+    llm_daily_request_limit: int = 90
+    llm_daily_token_limit: int = 180_000
+    investigation_max_llm_calls: int = 8  # log 1 + knowledge 1 + diagnostic 4 tool steps + 1 summary + resolution 1
 
     @field_validator("trusted_proxy_secret", mode="before")
     @classmethod

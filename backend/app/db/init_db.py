@@ -28,6 +28,7 @@ def _add_check(table: str, name: str, condition: str) -> str:
 
 # Phase 8: approval decisions and demo tickets. Existing rows are all 'pending' with no
 # decision fields, so every constraint holds for them.
+# Phase 10: the new llm_usage table is created by create_all (new tables need no upgrade step).
 ADDITIVE_UPGRADES = [
     "ALTER TABLE investigations ADD COLUMN IF NOT EXISTS decided_at TIMESTAMP WITH TIME ZONE",
     "ALTER TABLE investigations ADD COLUMN IF NOT EXISTS rejection_reason TEXT",

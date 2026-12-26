@@ -20,6 +20,7 @@ from langchain_groq import ChatGroq
 
 from app.core.config import get_settings
 from app.llm.base import (
+    LLMError,
     LLMConfigError,
     LLMInvalidOutputError,
     LLMRateLimitedError,
@@ -116,44 +117,52 @@ class GroqLLMClient:
             # Only the category is logged: never prompts, outputs or keys.
             logger.warning("llm retry", extra={"model": self.model_name, "attempt": len(reasons), "reason": reason})
 
-        for attempt in range(1, MAX_ATTEMPTS + 1):
-            last_attempt = attempt == MAX_ATTEMPTS
-            try:
-                value, raw = extract(call())
-            except _InvalidOutput as invalid:
-                if invalid_outputs < MAX_INVALID_OUTPUT_RETRIES and not last_attempt:
-                    invalid_outputs += 1
-                    retry(str(invalid))
-                    continue
-                raise LLMInvalidOutputError("The model returned output that did not match the required format.") from None
-            except groq.RateLimitError as error:
-                wait = _retry_after_seconds(error) or BACKOFF_SECONDS[min(attempt, len(BACKOFF_SECONDS)) - 1]
-                if last_attempt or wait > self._max_rate_limit_wait:
-                    raise LLMRateLimitedError("The free LLM quota is temporarily used up. Please try again later.") from None
-                retry(f"rate_limited(wait {wait:.1f}s)")
-                self._sleep(wait)
-                continue
-            except (groq.APITimeoutError, groq.APIConnectionError, groq.InternalServerError):
-                if last_attempt:
-                    raise LLMUnavailableError("The LLM provider did not respond in time. Please try again.") from None
-                retry("timeout_or_server_error")
-                self._sleep(BACKOFF_SECONDS[attempt - 1])
-                continue
-            except (groq.AuthenticationError, groq.PermissionDeniedError):
-                raise LLMConfigError("The Groq API key was rejected. Check GROQ_API_KEY.") from None
-            except groq.NotFoundError:
-                raise LLMConfigError(f"Model '{self.model_name}' is not available on Groq. Check GROQ_MODEL.") from None
-            except groq.BadRequestError as error:
-                # json_validate_failed: strict schema output rejected; tool_use_failed: malformed tool call.
-                kind = next((k for k in ("json_validate_failed", "tool_use_failed") if k in str(error)), None)
-                if kind and invalid_outputs < MAX_INVALID_OUTPUT_RETRIES and not last_attempt:
-                    invalid_outputs += 1
-                    retry(f"invalid_output({'schema_rejected_by_provider' if kind == 'json_validate_failed' else kind})")
-                    continue
-                if kind:
+        attempt = 0
+        try:
+            for attempt in range(1, MAX_ATTEMPTS + 1):
+                last_attempt = attempt == MAX_ATTEMPTS
+                try:
+                    value, raw = extract(call())
+                except _InvalidOutput as invalid:
+                    if invalid_outputs < MAX_INVALID_OUTPUT_RETRIES and not last_attempt:
+                        invalid_outputs += 1
+                        retry(str(invalid))
+                        continue
                     raise LLMInvalidOutputError("The model returned output that did not match the required format.") from None
-                raise LLMConfigError("The LLM request was rejected as invalid.") from None
-            return value, raw, attempt, tuple(reasons), round(time.perf_counter() - started, 2)
+                except groq.RateLimitError as error:
+                    wait = _retry_after_seconds(error) or BACKOFF_SECONDS[min(attempt, len(BACKOFF_SECONDS)) - 1]
+                    if last_attempt or wait > self._max_rate_limit_wait:
+                        raise LLMRateLimitedError("The free LLM quota is temporarily used up. Please try again later.") from None
+                    retry(f"rate_limited(wait {wait:.1f}s)")
+                    self._sleep(wait)
+                    continue
+                except (groq.APITimeoutError, groq.APIConnectionError, groq.InternalServerError):
+                    if last_attempt:
+                        raise LLMUnavailableError("The LLM provider did not respond in time. Please try again.") from None
+                    retry("timeout_or_server_error")
+                    self._sleep(BACKOFF_SECONDS[attempt - 1])
+                    continue
+                except (groq.AuthenticationError, groq.PermissionDeniedError):
+                    raise LLMConfigError("The Groq API key was rejected. Check GROQ_API_KEY.") from None
+                except groq.NotFoundError:
+                    raise LLMConfigError(f"Model '{self.model_name}' is not available on Groq. Check GROQ_MODEL.") from None
+                except groq.BadRequestError as error:
+                    # json_validate_failed: strict schema output rejected; tool_use_failed: malformed tool call.
+                    kind = next((k for k in ("json_validate_failed", "tool_use_failed") if k in str(error)), None)
+                    if kind and invalid_outputs < MAX_INVALID_OUTPUT_RETRIES and not last_attempt:
+                        invalid_outputs += 1
+                        retry(f"invalid_output({'schema_rejected_by_provider' if kind == 'json_validate_failed' else kind})")
+                        continue
+                    if kind:
+                        raise LLMInvalidOutputError("The model returned output that did not match the required format.") from None
+                    raise LLMConfigError("The LLM request was rejected as invalid.") from None
+                return value, raw, attempt, tuple(reasons), round(time.perf_counter() - started, 2)
+        except LLMError as error:
+            # Accounting (the daily ledger) must know how many provider requests a FAILED call
+            # sent, and why: rate-limited attempts were not processed, the others may have used tokens.
+            error.attempts = attempt
+            error.retry_reasons = (*reasons, "rate_limited" if isinstance(error, LLMRateLimitedError) else "failed")
+            raise
         raise LLMUnavailableError("The LLM request failed after several attempts.")  # pragma: no cover
 
 

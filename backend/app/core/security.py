@@ -17,10 +17,14 @@ from itsdangerous import BadSignature, URLSafeTimedSerializer
 
 from app.core.config import get_settings
 
-_hasher = PasswordHasher()  # Argon2id with the library's maintained safe defaults
+# Argon2id with OWASP's recommended minimum configuration (Password Storage Cheat Sheet:
+# 19 MiB memory, 2 iterations, 1 lane). The library default uses 64 MiB per hash, which does not
+# leave room next to an investigation on a 512 MB host. Hashes made with other parameters still
+# verify and are upgraded at the next login (password_needs_rehash).
+_hasher = PasswordHasher(time_cost=2, memory_cost=19 * 1024, parallelism=1)
 
-# Each Argon2id hash needs ~64 MB of RAM. Without a cap, a burst of logins could exceed the
-# 512 MB container, so hashing waits for a free slot (latency instead of an out-of-memory kill).
+# Cap simultaneous hashes as well, so a burst of logins queues (latency) instead of adding
+# memory without limit: 2 x ~19 MiB at most.
 _hash_slots = threading.BoundedSemaphore(max(1, get_settings().max_concurrent_password_hashes))
 
 # Used when an email does not exist, so a failed login takes the same time either way.

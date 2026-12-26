@@ -357,3 +357,21 @@ def test_graceful_shutdown_fails_only_this_process_running_investigations(db, en
     assert db.get(Investigation, ours.id).error_message == STALE_MESSAGE
     assert db.get(Investigation, other.id).status == InvestigationStatus.RUNNING
     assert db.get(Investigation, done.id).status == InvestigationStatus.COMPLETED
+
+
+def test_every_llm_call_of_an_investigation_is_recorded_in_the_daily_ledger(runner, db, kb):
+    from app.db.models import LLMUsage
+
+    row = Investigation(description="ledger", status=InvestigationStatus.RUNNING, guest_session_id="guest_l")
+    db.add(row)
+    db.commit()
+    slots = InvestigationSlots(1)
+    assert slots.try_acquire()
+    deps = RunnerDeps(llm_factory=payment_mock, session_factory=runner["factory"], knowledge_base=lambda: kb,
+                      mcp_factory=lambda: FakeMCP())
+    execute_investigation(row.id, scenario_input(PAY), payment_mock(), deps, slots)
+    db.expire_all()
+    report = db.get(Investigation, row.id).report
+    entries = db.query(LLMUsage).filter(LLMUsage.investigation_id == row.id).all()
+    assert len(entries) == report["usage"]["llm_calls"] >= 3  # one ledger row per LLM call
+    assert sum(e.tokens for e in entries) >= report["usage"]["total_tokens"]

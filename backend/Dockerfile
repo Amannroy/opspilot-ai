@@ -42,6 +42,9 @@ ENV PATH=/app/.venv/bin:$PATH \
     EMBEDDING_CACHE_DIR=/app/.cache/fastembed \
     QDRANT_PATH=/app/.cache/qdrant \
     MCP_STARTUP_TIMEOUT_SECONDS=90 \
+    MAX_WORKER_THREADS=12 \
+    MALLOC_ARENA_MAX=2 \
+    OMP_NUM_THREADS=1 \
     HF_HUB_OFFLINE=1 \
     HF_HUB_DISABLE_TELEMETRY=1 \
     RAG_WARMUP_ON_STARTUP=true \
@@ -54,6 +57,7 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=120s --retries=3 \
   CMD python -c "import os, urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{os.environ[\"PORT\"]}/health', timeout=4)"
 # exec: uvicorn becomes PID 1 and receives SIGTERM directly, finishing in-flight requests
 # (graceful shutdown). --no-proxy-headers: forwarded IP headers are never trusted (see
-# app/core/proxy_trust.py). The live check targets this same server's demo endpoints.
+# app/core/proxy_trust.py). --limit-concurrency: beyond 40 open connections, answer 503 at once
+# instead of buffering more requests in 512 MB. The live check targets this same server's demo endpoints.
 # init_db first: creates missing tables / additive upgrades only (idempotent, never drops).
-CMD ["sh", "-c", "export CONTROLLED_SERVICE_URL=\"${CONTROLLED_SERVICE_URL:-http://127.0.0.1:$PORT}\"; python -m app.db.init_db && exec uvicorn app.main:app --host 0.0.0.0 --port \"$PORT\" --workers 1 --no-proxy-headers --timeout-graceful-shutdown 20 --no-server-header"]
+CMD ["sh", "-c", "export CONTROLLED_SERVICE_URL=\"${CONTROLLED_SERVICE_URL:-http://127.0.0.1:$PORT}\"; python -m app.db.init_db && exec uvicorn app.main:app --host 0.0.0.0 --port \"$PORT\" --workers 1 --limit-concurrency 40 --no-proxy-headers --timeout-graceful-shutdown 20 --no-server-header"]
