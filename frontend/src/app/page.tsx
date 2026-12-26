@@ -132,7 +132,7 @@ export default function LandingPage() {
               <p className="mt-4 text-sm text-fg-subtle">
                 The demo uses ShopKart, a fictional e-commerce company with simulated incidents.{" "}
                 <span className="sm:hidden">
-                  Have an account? <Link href="/login" className="text-accent hover:underline">Log in</Link>
+                  Have an account? <Link href="/login" className="text-accent underline underline-offset-4 hover:text-fg">Log in</Link>
                 </span>
               </p>
             </div>

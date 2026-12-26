@@ -43,7 +43,18 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 def create_app() -> FastAPI:
     settings = get_settings()
-    app = FastAPI(title=settings.app_name, version=settings.app_version, lifespan=lifespan)
+    # API docs and the OpenAPI schema only outside production. In production every request comes
+    # through the Next.js proxy, which adds the trusted secret to ANY /api/* path, so the proxy gate
+    # alone does not hide them (found by the production audit: /api/docs was public).
+    docs = settings.app_env != "production"
+    app = FastAPI(
+        title=settings.app_name,
+        version=settings.app_version,
+        lifespan=lifespan,
+        docs_url="/docs" if docs else None,
+        redoc_url="/redoc" if docs else None,
+        openapi_url="/openapi.json" if docs else None,
+    )
     app.add_middleware(CSRFMiddleware)
     app.add_middleware(BodySizeLimitMiddleware)  # rejects huge bodies before anything else
     app.add_middleware(TrustedProxyMiddleware)  # added last = runs first: production refuses non-proxy callers

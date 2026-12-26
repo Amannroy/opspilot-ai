@@ -118,7 +118,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
       </Button>
       <p className="text-center text-sm text-fg-muted">
         {isRegister ? "Already have an account? " : "New to OpsPilot? "}
-        <Link href={isRegister ? "/login" : "/register"} className="font-medium text-accent hover:underline">
+        <Link href={isRegister ? "/login" : "/register"} className="font-medium text-accent underline underline-offset-4 hover:text-fg">
           {isRegister ? "Log in" : "Create an account"}
         </Link>
       </p>

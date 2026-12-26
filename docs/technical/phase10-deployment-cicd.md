@@ -63,8 +63,10 @@ Design:
 - The controlled demo endpoints stay open because the MCP subprocess calls them directly and is
   deliberately not given the secret; they return fixed responses and touch no data.
 
-Side effects: `/docs` and `/openapi.json` are not publicly reachable in production (they need the
-secret); the browser can never reach the backend directly, which also removes a cross-origin surface.
+Side effects: the browser can never reach the backend directly, which removes a cross-origin surface.
+API docs: the proxy adds the secret to *every* `/api/*` path, so the gate alone did not hide
+`/docs` and `/openapi.json` (the production audit found `/api/docs` public). They are now disabled
+when `APP_ENV=production` (`app/main.py`), and a test checks that even a proxied request gets 404.
 
 ## 4. Security audit results
 
