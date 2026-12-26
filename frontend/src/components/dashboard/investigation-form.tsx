@@ -199,7 +199,7 @@ export function InvestigationForm() {
           {isGuest && (
             <p className="text-sm text-fg-subtle">
               Guest sessions can run the demo scenarios only.{" "}
-              <Link href="/register" className="text-accent hover:underline">Create an account</Link> to investigate your own logs.
+              <Link href="/register" className="text-accent underline underline-offset-4 hover:text-fg">Create an account</Link> to investigate your own logs.
             </p>
           )}
         </fieldset>

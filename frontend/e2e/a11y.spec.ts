@@ -27,7 +27,7 @@ test("public pages: landing, login, register, 404", async ({ page }) => {
   }
 });
 
-test("dashboard pages as a guest and as a user", async ({ page }) => {
+test("dashboard pages as a user", async ({ page }) => {
   const api = await mockApi(page, { session: "user" });
   api.newInvestigation({ status: "completed", report: COMPLETED_REPORT });
   await page.goto("/dashboard");
@@ -44,6 +44,15 @@ test("dashboard pages as a guest and as a user", async ({ page }) => {
     await expect(page.getByRole("heading", { name: text, level: 1 })).toBeVisible();
     await audit(page);
   }
+});
+
+test("guest dashboard (guest-only notice with an inline link to register)", async ({ page }) => {
+  // The test above runs as a user; the guest dashboard renders different text and links.
+  // Found by the production audit: the inline link was distinguished by colour only.
+  await mockApi(page, { session: "guest" });
+  await page.goto("/dashboard");
+  await expect(page.getByText("Guest sessions can run the demo scenarios only.")).toBeVisible();
+  await audit(page);
 });
 
 test("investigation states: running, completed with decision panel, fallback, approved", async ({ page }) => {

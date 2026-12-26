@@ -88,3 +88,22 @@ def test_production_settings_are_enforced():
         _prod(frontend_origin="http://opspilot.example")
     with pytest.raises(ValidationError, match="COOKIE_SECURE"):
         _prod(cookie_secure=False)
+
+
+def test_api_docs_are_not_served_in_production(monkeypatch):
+    """Even a correctly proxied request (holding the secret) must not get the docs in production."""
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+
+    monkeypatch.setattr(get_settings(), "app_env", "production")
+    monkeypatch.setattr(get_settings(), "trusted_proxy_secret", SecretStr(SECRET))
+    with TestClient(create_app()) as prod:
+        for path in ("/docs", "/redoc", "/openapi.json"):
+            assert prod.get(path, headers=proxied()).status_code == 404, path
+        assert prod.get("/health").status_code == 200
+
+
+def test_api_docs_are_served_in_development(client):
+    assert client.get("/docs").status_code == 200
+    assert client.get("/openapi.json").status_code == 200
