@@ -165,3 +165,11 @@ Implement only the explicitly approved phase. Before editing, explain plan, file
 - Measured: cold start 43.8 s through the proxy; investigation 44–46 s; data persists across restarts.
 - Decision to recommend: a separate Groq organization for production (local testing exhausted the shared daily quota during the audit).
 
+
+## 24. Final documentation and release (Phase 11)
+
+- Whole-system documentation: [docs/architecture.md](docs/architecture.md) (diagrams, agents, RAG, MCP, schema, security, CI/CD, file map) and [docs/api.md](docs/api.md); the phase write-ups stay the detailed source and are linked rather than duplicated.
+- The README was rewritten for readers new to the project: the problem, the live demo, screenshots, features, architecture, technology choices, environment variables, actual results, the security and deployment architecture, and limitations.
+- A demo video script ([docs/demo-video-script.md](docs/demo-video-script.md)) that uses one real investigation, to save the free quota, and a learning roadmap ([docs/learning-roadmap.md](docs/learning-roadmap.md)).
+- Release `v1.0.0` is tagged on `main` after CI passes. No application code changed in this phase.
+- Owner decision (Phase 11): no second Groq account. Production and local development keep sharing one free quota, and the app's daily ledger and honest quota messages handle it.

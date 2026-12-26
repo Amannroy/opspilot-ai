@@ -24,7 +24,7 @@ class Settings(BaseSettings):
 
     app_name: str = "OpsPilot AI"
     app_env: str = "development"
-    app_version: str = "0.1.0"
+    app_version: str = "1.0.0"
 
     # Optional at import time so that code which does not need the database
     # (e.g. /health) still works; get_engine() raises a clear error if missing.
