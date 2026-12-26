@@ -238,14 +238,16 @@ test("insufficient evidence: the unknown-error scenario is reported honestly and
   await context.close();
 });
 
-test("rate limiting by real client IP, even with a spoofed X-Forwarded-For", async ({ browser }) => {
+test("rate limiting by real client IP, even with spoofed X-Forwarded-For and X-OpsPilot-Client-IP", async ({ browser }) => {
   // Bounded: 7 wrong-password logins for a synthetic account (limit 5 per minute per IP).
   const context = await browser.newContext();
   await context.request.get("/api/auth/csrf");
   const statuses: number[] = [];
   for (let i = 0; i < 7; i++) {
     const r = await context.request.post("/api/auth/login", {
-      headers: { ...(await mutationHeaders(context)), "X-Forwarded-For": `198.51.100.${i + 1}` },
+      // Both spoofed: X-Forwarded-For (Vercel overwrites it) and the header the backend trusts
+      // (the proxy deletes any client copy and sets its own).
+      headers: { ...(await mutationHeaders(context)), "X-Forwarded-For": `198.51.100.${i + 1}`, "X-OpsPilot-Client-IP": `203.0.113.${i + 1}` },
       data: { email: "rate-limit-audit@example.com", password: "wrong-password-1" },
     });
     statuses.push(r.status());
