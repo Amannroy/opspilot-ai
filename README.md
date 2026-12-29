@@ -1,5 +1,7 @@
 # OpsPilot AI
 
+**Project demonstration and system design:** [Demo video (MP4)](https://github.com/Amannroy/opspilot-ai/releases/download/v1.0.0/OpsPilot_AI_Final_Demo.mp4) · [High-Level Design (PDF)](https://github.com/Amannroy/opspilot-ai/releases/download/v1.0.0/OpsPilot_AI_High_Level_Design.pdf) · [HLD + LLD (PDF)](https://github.com/Amannroy/opspilot-ai/releases/download/v1.0.0/OpsPilot_AI_HLD_and_LLD.pdf) · [v1.0.0 release](https://github.com/Amannroy/opspilot-ai/releases/tag/v1.0.0)
+
 **An agentic AI assistant that investigates production incidents, cites its evidence and leaves
 every decision to a human.**
 
